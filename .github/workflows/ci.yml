@@ -1,0 +1,190 @@
+# ruido-nr15 — CI (baseline A1/A2/A3/A12/A17/A19/A23/A32/A34/A36).
+#
+# Jobs bloqueantes: build+testes, Gitleaks (histórico completo), auditoria de
+# dependências (npm audit HIGH/CRITICAL), SAST (Semgrep ERROR + SARIF),
+# Trivy fs (HIGH/CRITICAL + SBOM CycloneDX), firmware (PlatformIO build +
+# testes Unity nativos).
+# Actions por tag semântica COMPLETA + `.github/workflows/actions.lock`
+# (A34 — o lockfile é o sucessor do pin por SHA para `uses:`; o runner impõe
+# os commits travados e o workflow verify-lockfile.yml verifica o lockfile).
+# O pin por SHA continua valendo para imagens de container (A17/A34):
+# Dockerfile e docker-compose.yml usam `@sha256:`. Permissões mínimas por job
+# (A23). Nenhum job usa `continue-on-error: true` nem `|| true` — falha é falha.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: build + testes (painel + simulador)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Node 24 (com patch de segurança vigente — A32)
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+      - run: node --version
+      - name: Painel — instalar, typecheck, testes, build
+        working-directory: panel
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Simulador — instalar, typecheck, testes
+        working-directory: simulator
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+      - name: Garantir que dist/ não está commitado
+        run: |
+          if git ls-files | grep -q '^panel/dist/'; then
+            echo "panel/dist/ está versionado — remova-o (build gerado, não vai ao repo)"
+            exit 1
+          fi
+
+  gitleaks:
+    name: gitleaks (nenhum segredo no código nem no histórico)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          fetch-depth: 0
+      - name: Gitleaks (histórico completo — A1)
+        uses: gitleaks/gitleaks-action@v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  audit:
+    name: auditoria de dependências (npm audit HIGH/CRITICAL)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Node 24 (A32)
+        uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "24"
+      - name: npm audit — painel (A2)
+        working-directory: panel
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: npm audit — simulador (A2)
+        working-directory: simulator
+        run: |
+          npm ci
+          npm audit --audit-level=high
+      - name: Checar lockfiles contra versões comprometidas conhecidas (A36)
+        run: |
+          # Verme ChainDrop/Shai-Hulud (ago/2026) + maliciosos de dez/2026:
+          # nenhum lockfile pode conter essas versões.
+          if grep -E '"(node_modules/)?(flat-cache|file-entry-cache|keyv|cacheable-request|cacheable|cache-manager|furukotest|525ub_mw|dudovemek|string-utils-assistant)"' panel/package-lock.json simulator/package-lock.json | grep -E '"version": "(6\.0\.0|6\.1\.24|11\.1\.[67]|13\.0\.20|2\.5\.1|7\.2\.10|4\.6\.9|4\.7\.0)"'; then
+            echo "lockfile contém versão comprometida conhecida (A36)"
+            exit 1
+          fi
+          echo "nenhuma versão comprometida conhecida nos lockfiles"
+
+  sast:
+    name: SAST (Semgrep ERROR + SARIF no code scanning)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Python 3.12 (A32)
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Semgrep (A3 — ERROR bloqueia)
+        run: |
+          pip install semgrep
+          semgrep --config auto --severity ERROR --error --sarif --output semgrep.sarif .
+      - name: Enviar SARIF ao code scanning (A19)
+        uses: github/codeql-action/upload-sarif@v3.39.5
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
+
+  trivy:
+    name: Trivy fs (HIGH/CRITICAL) + SBOM
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Trivy fs — HIGH/CRITICAL bloqueia (A2)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: "1"
+          format: sarif
+          output: trivy.sarif
+      - name: Enviar SARIF ao code scanning (A19)
+        uses: github/codeql-action/upload-sarif@v3.39.5
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+      - name: SBOM CycloneDX (A25)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: cyclonedx
+          output: sbom.cyclonedx.json
+      - name: Publicar SBOM como artefato
+        uses: actions/upload-artifact@v4.6.2
+        with:
+          name: sbom-cyclonedx
+          path: sbom.cyclonedx.json
+
+  firmware:
+    name: firmware ESP32 (PlatformIO build + testes Unity)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Python 3.12 (A32)
+        uses: actions/setup-python@v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Instalar PlatformIO
+        run: pip install platformio
+      - name: Testes nativos (Unity — matemática NR-15, máquina de estados)
+        working-directory: firmware
+        run: pio test -e native
+      - name: Build do firmware ESP32
+        working-directory: firmware
+        run: pio run -e esp32dev
+
+  dependency-review:
+    name: dependency review (PRs)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+      - name: Dependency review — falha se o PR trouxer HIGH/CRITICAL (A16)
+        uses: actions/dependency-review-action@v4.9.0
+        with:
+          fail-on-severity: high

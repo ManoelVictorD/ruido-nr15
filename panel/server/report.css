@@ -1,0 +1,34 @@
+/* ruido-nr15 — folha de estilo do relatório NR-15 (HTML).
+ * Arquivo externo (servido em /api/report.css) de propósito: o relatório
+ * HTML é servido com CSP restritiva (`style-src 'self'`) e um bloco
+ * `<style>` inline violaria a CSP e sujaria o console (A39). Paleta própria:
+ * grafite quente #292524, vermelho de alerta #EF4444, fundo #FAF7F5,
+ * texto #1C1917. */
+body {
+  font-family: system-ui, sans-serif;
+  max-width: 800px;
+  margin: 32px auto;
+  padding: 0 16px;
+  color: #1c1917;
+  background: #faf7f5;
+}
+h1 { color: #292524; }
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 12px 0;
+}
+td, th {
+  border: 1px solid #d6d3d1;
+  padding: 6px 10px;
+  text-align: left;
+}
+th { background: #292524; color: #faf7f5; }
+.ok { color: #292524; font-weight: 700; }
+.bad { color: #dc2626; font-weight: 700; }
+.aviso {
+  background: #fef2f2;
+  border: 2px solid #ef4444;
+  padding: 12px;
+  margin: 16px 0;
+}

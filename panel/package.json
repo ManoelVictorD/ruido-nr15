@@ -1,0 +1,31 @@
+{
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.6.0",
+    "mqtt": "^5.11.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "description": "Painel web do ruido-nr15: dose em tempo real, histórico, alertas e relatório NR-15 (Fastify + React).",
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "typescript": "^5.7.2",
+    "vite": "^6.4.1"
+  },
+  "engines": {
+    "node": ">=22.23.5"
+  },
+  "name": "ruido-nr15-panel",
+  "private": true,
+  "scripts": {
+    "build": "vite build",
+    "dev": "node server/server.mjs",
+    "start": "node server/server.mjs",
+    "test": "node --test server/server.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

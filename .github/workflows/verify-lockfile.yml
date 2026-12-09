@@ -1,0 +1,31 @@
+# ruido-nr15 — Verificação do lockfile de Actions (baseline A34).
+#
+# Usa a action oficial de verificação do `gh actions-lock` (ver README do
+# projeto gh-actions-lock): ela confere que cada `uses:` dos workflows tem
+# entrada no `.github/workflows/actions.lock` e que o commit travado é o
+# que a tag resolve — e o runner impõe o lockfile de novo no início do job.
+# A action de verificação é travada no lockfile como as demais (ref
+# `verify/v0.5.1`, commit 5fa07d19c267d19e29f4341f10fdf7f516375038); o
+# Dependabot (github-actions) propõe o bump quando sai versão nova.
+name: verify-lockfile
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verificar actions.lock
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1

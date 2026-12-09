@@ -1,0 +1,31 @@
+# ruido-nr15 — Docker Compose (só o broker MQTT local).
+#
+# O painel roda fora do Compose (npm em panel/) e o simulador também
+# (npm em simulator/) — o Compose sobe apenas o Mosquitto, que é o único
+# componente que precisa de um serviço de rede. Imagem mínima, processo
+# não-root (o usuário mosquitto da imagem oficial), sem segredo na imagem.
+#
+# Uso:
+#   docker compose up -d
+#   MQTT_BROKER=mqtt://localhost:1883 npm run sim -- --scenario fabrica   # simulator/
+#   MQTT_BROKER=mqtt://localhost:1883 npm run dev                          # panel/
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.21@sha256:94f5a3d7deafa59fa3440d227ddad558f59d293c612138de841eec61bfa4d353
+    container_name: ruido-nr15-mosquitto
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+    # O listener do mosquitto.conf já é só-loopback; o mapeamento de porta
+    # também é só-loopback (defesa em profundidade — A7/A10).
+    healthcheck:
+      test: ["CMD", "mosquitto_sub", "-t", "$$SYS/broker/uptime", "-C", "1", "-h", "127.0.0.1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  mosquitto-data:

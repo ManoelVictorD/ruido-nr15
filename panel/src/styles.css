@@ -1,0 +1,225 @@
+/* ruido-nr15 — identidade visual própria: papel quente + grafite + vermelho de alerta.
+   Paleta (obrigatória, própria do projeto — NUNCA Armadaine):
+   - primária: grafite quente #292524
+   - secundária: vermelho de alerta #EF4444
+   - fundo: #FAF7F5 · texto: #1C1917
+   - derivados: escala de pedra do grafite (#57534E, #78716C, #A8A29E, #D6D3D1, #E7E5E4)
+   - âmbar #D97706: SOMENTE cor funcional de aviso nos estados intermediários
+     (atenção 80–85 dB(A) / alerta 85–90 dB(A)) — não é cor de marca; sem ele,
+     os três níveis de risco (atenção/alerta/crítico) ficariam indistinguíveis.
+   Tema claro: fundo quente, cartões brancos, grafite para estrutura e texto,
+   vermelho só onde há risco. Nada de navy/teal/âmbar de marca, nada de dark
+   "aço" genérico. */
+
+:root {
+  --graphite: #292524;
+  --graphite-soft: #44403c;
+  --stone: #57534e;
+  --muted: #78716c;
+  --line: #e7e5e4;
+  --line-strong: #d6d3d1;
+  --panel: #ffffff;
+  --panel-2: #f5f5f4;
+  --bg: #faf7f5;
+  --text: #1c1917;
+  --red: #ef4444;
+  --red-dark: #dc2626;
+  --red-deep: #991b1b;
+  --red-bg: #fef2f2;
+  --amber: #d97706;
+  --amber-bg: #fffbeb;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.45;
+}
+
+.page { max-width: 1180px; margin: 0 auto; padding: 0 16px 32px; }
+
+/* Faixa industrial em diagonal (grafite + vermelho de alerta) no topo. */
+.hazard {
+  height: 10px;
+  margin: 0 -16px;
+  background: repeating-linear-gradient(-45deg, var(--graphite) 0 18px, var(--red) 18px 36px);
+}
+
+.disclaimer {
+  margin: 14px 0;
+  padding: 12px 16px;
+  background: var(--red-bg);
+  border: 2px solid var(--red);
+  border-left-width: 8px;
+  border-radius: 6px;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+.disclaimer strong { color: var(--red-deep); }
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 10px 0 16px;
+  border-bottom: 3px solid var(--graphite);
+}
+.brand { display: flex; gap: 14px; align-items: center; }
+.logo { width: 52px; height: 52px; flex: none; }
+.header h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  letter-spacing: 0.06em;
+  color: var(--graphite);
+  text-transform: uppercase;
+}
+.header p { margin: 2px 0 0; color: var(--muted); font-size: 0.95rem; }
+
+.state-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border: 2px solid var(--stone);
+  border-radius: 6px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: var(--panel);
+  color: var(--graphite);
+  white-space: nowrap;
+}
+.state-badge .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
+.state-normal { border-color: var(--graphite); color: var(--graphite); }
+.state-normal .dot { background: var(--graphite); }
+.state-atencao { border-color: var(--amber); color: #92400e; background: var(--amber-bg); }
+.state-atencao .dot { background: var(--amber); }
+.state-alerta { border-color: var(--red); color: var(--red-dark); background: var(--red-bg); }
+.state-alerta .dot { background: var(--red); }
+.state-critico { border-color: var(--red-deep); color: #fff; background: var(--red); }
+.state-critico .dot { background: #fff; animation: pulse 1s infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .state-critico .dot { animation: none; }
+  * { scroll-behavior: auto !important; }
+}
+
+/* Foco visível (a11yproject): teclado precisa ver onde está. */
+:focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
+button:focus-visible, .btn:focus-visible { outline-offset: 3px; }
+.state-falha { border-color: var(--red-deep); color: var(--red-deep); background: var(--red-bg); }
+.state-falha .dot { background: var(--red-deep); }
+@keyframes pulse { 50% { opacity: 0.35; } }
+
+.mode-line {
+  display: flex;
+  gap: 24px;
+  flex-wrap: wrap;
+  padding: 12px 2px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.mode-line strong { color: var(--text); }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 16px;
+}
+@media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--graphite);
+  border-radius: 8px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 3px rgba(41, 37, 36, 0.08);
+}
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 0.82rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--stone);
+}
+.card-chart, .card-events { grid-column: 1 / -1; }
+
+.gauge { width: 100%; max-width: 340px; display: block; margin: 0 auto; }
+.gauge-tick { fill: var(--muted); font-size: 9px; }
+.big-db { text-align: center; font-size: 3.2rem; font-weight: 800; line-height: 1.05; color: var(--graphite); }
+.big-db .unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); }
+
+.kv { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.kv > div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--line-strong); padding-bottom: 6px; }
+.kv span { color: var(--muted); }
+.kv strong { text-align: right; color: var(--text); }
+
+.dose-big { font-size: 3.2rem; font-weight: 800; line-height: 1.05; }
+.dose-big .unit { font-size: 1.1rem; font-weight: 600; color: var(--muted); }
+.dose-ok { color: var(--graphite); }
+.dose-alerta { color: var(--amber); }
+.dose-critico { color: var(--red-dark); }
+
+.dose-bar-svg { width: 100%; height: 14px; margin: 14px 0 4px; display: block; }
+.dose-track { fill: var(--panel-2); stroke: var(--line-strong); stroke-width: 0.4; }
+.dose-fill-svg.dose-ok { fill: var(--graphite); }
+.dose-fill-svg.dose-alerta { fill: var(--amber); }
+.dose-fill-svg.dose-critico { fill: var(--red); }
+
+.hint { color: var(--muted); font-size: 0.9rem; margin: 10px 0; }
+
+.actions, .scenario-buttons, .report-buttons { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+button, .btn {
+  appearance: none;
+  background: var(--graphite);
+  color: #faf7f5;
+  border: 1px solid var(--graphite);
+  border-radius: 6px;
+  padding: 10px 16px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+button:hover, .btn:hover { background: var(--graphite-soft); }
+button:disabled { opacity: 0.45; cursor: default; }
+button.active { background: var(--graphite); border-color: var(--red); color: #faf7f5; box-shadow: inset 0 -3px 0 var(--red); }
+.btn { background: var(--panel); border-color: var(--graphite); color: var(--graphite); }
+.btn:hover { background: var(--panel-2); }
+.msg { margin-top: 10px; color: var(--red-dark); font-size: 0.9rem; }
+
+.chart { width: 100%; height: 150px; display: block; }
+.chart-empty { color: var(--muted); padding: 24px 0; text-align: center; }
+.chart-label { fill: var(--muted); font-size: 11px; }
+
+.events { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.events li {
+  display: flex;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.92rem;
+  align-items: baseline;
+}
+.ev-time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; }
+.ev-type { font-weight: 700; color: var(--red-dark); flex: none; min-width: 74px; }
+.ev-detail { color: var(--text); }
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
