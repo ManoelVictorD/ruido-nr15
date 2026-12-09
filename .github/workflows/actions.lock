@@ -5,15 +5,23 @@
 # (o `gh actions-lock` local não tinha token para github.com — ver
 # THREAT-MODEL.md): cada `ref` é a tag semântica completa, cada `commit` é
 # o SHA que a tag resolve (conferido via /repos/{owner}/{repo}/commits/{tag}),
-# cada `owner_id`/`repo_id` veio de GET /repos/{owner}/{repo}. As entradas
-# transitivas (`uses:`) foram lidas dos `action.yaml` nas tags exatas
-# travadas (trivy-action@v0.36.0 → setup-trivy@v0.2.6 + cache@v5.0.5;
-# setup-trivy@v0.2.6 → cache/restore@v5.0.1 + checkout@v6.0.1 +
-# cache/save@v5.0.1). Subpaths (ex.: codeql-action/upload-sarif) são
-# registrados no nível do repositório — o formato que o `gh actions-lock`
-# aceita. Validado em 2026-12-09 com `gh actions-lock --verify-local`:
-# "All 3 workflows have complete lockfile coverage." A verificação de
-# proveniência (`--verify`, rede) roda no CI (verify-lockfile.yml).
+# cada `owner_id`/`repo_id` veio de GET /repos/{owner}/{repo}.
+#
+# ATENÇÃO — entradas transitivas com chave por SHA: os manifests das actions
+# compostas fixam suas dependências transitivas por SHA COMPLETO (não por
+# tag). Ex.: trivy-action@v0.36.0 (commit ed142fd...) usa
+# `aquasecurity/setup-trivy@3fb12ec...` e `actions/cache@27d5ce7...`; e
+# setup-trivy@3fb12ec... usa `actions/cache/restore@9255dc7...`,
+# `actions/checkout@8e8c483...` e `actions/cache/save@9255dc7...` (lidos dos
+# action.yaml nos commits travados, via Contents API). O runner e o
+# `gh actions-lock --verify` exigem entradas com a CHAVE exata do SHA
+# (`owner/repo@<sha40>`), com `ref` = a tag que contém o commit — uma
+# entrada com a chave por tag NÃO cobre um pin por SHA ("lockfile missing
+# pin for ...@<sha>"). Subpaths (ex.: codeql-action/upload-sarif,
+# cache/restore, cache/save) colapsam na entrada do repositório. Validado
+# em 2026-12-09 com `gh actions-lock --verify-local`: "All 3 workflows
+# have complete lockfile coverage." A verificação de proveniência
+# (`--verify`, rede) roda no CI (verify-lockfile.yml).
 version: 'v0.0.3'
 workflows:
     '.github/workflows/ci.yml':
@@ -33,24 +41,24 @@ workflows:
         - 'actions/checkout@v4.4.0'
         - 'github/gh-actions-lock@verify/v0.5.1'
 dependencies:
-    'actions/cache@v5.0.5':
+    'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae':
         ref: 'v5.0.5'
         commit: 'sha1-27d5ce7f107fe9357f9df03efb73ab90386fccae'
         owner_id: 44036562
         repo_id: 215566462
-    'actions/cache@v5.0.1':
+    'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb':
         ref: 'v5.0.1'
         commit: 'sha1-9255dc7a253b0ccc959486e2bca901246202afeb'
         owner_id: 44036562
         repo_id: 215566462
+    'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8':
+        ref: 'v6.0.1'
+        commit: 'sha1-8e8c483db84b4bee98b60c0593521ed34d9990e8'
+        owner_id: 44036562
+        repo_id: 197814629
     'actions/checkout@v4.4.0':
         ref: 'v4.4.0'
         commit: 'sha1-11d5960a326750d5838078e36cf38b85af677262'
-        owner_id: 44036562
-        repo_id: 197814629
-    'actions/checkout@v6.0.1':
-        ref: 'v6.0.1'
-        commit: 'sha1-8e8c483db84b4bee98b60c0593521ed34d9990e8'
         owner_id: 44036562
         repo_id: 197814629
     'actions/dependency-review-action@v4.9.0':
@@ -73,22 +81,22 @@ dependencies:
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
         owner_id: 44036562
         repo_id: 192625955
-    'aquasecurity/setup-trivy@v0.2.6':
+    'aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514':
         ref: 'v0.2.6'
         commit: 'sha1-3fb12ec12f41e471780db15c232d5dd185dcb514'
         owner_id: 12783832
         repo_id: 869952525
         uses:
-            - 'actions/cache@v5.0.1'
-            - 'actions/checkout@v6.0.1'
+            - 'actions/cache@9255dc7a253b0ccc959486e2bca901246202afeb'
+            - 'actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8'
     'aquasecurity/trivy-action@v0.36.0':
         ref: 'v0.36.0'
         commit: 'sha1-ed142fd0673e97e23eac54620cfb913e5ce36c25'
         owner_id: 12783832
         repo_id: 268833180
         uses:
-            - 'aquasecurity/setup-trivy@v0.2.6'
-            - 'actions/cache@v5.0.5'
+            - 'aquasecurity/setup-trivy@3fb12ec12f41e471780db15c232d5dd185dcb514'
+            - 'actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae'
     'github/codeql-action@v3.39.5':
         ref: 'v3.39.5'
         commit: 'sha1-74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6'

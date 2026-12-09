@@ -147,7 +147,21 @@ Evidência: log completo da verificação no relatório de entrega do builder.
   local não tinha token para github.com (o PAT do conector não é exposto
   ao agente). Cada valor foi conferido na API autenticada em 2026-12-09;
   a cobertura foi validada com `gh actions-lock --verify-local` e a
-  proveniência é verificada no CI (`verify-lockfile.yml`).
+  proveniência é verificada no CI (`verify-lockfile.yml`). **Lição
+  registrada em 2026-12-09:** os manifests das actions compostas fixam
+  as dependências transitivas por SHA completo — as entradas transitivas
+  do lockfile têm que ser chaveadas pelo SHA (`owner/repo@<sha40>`, com
+  `ref` = tag), não pela tag; a primeira versão do lockfile, com chaves
+  por tag, fez o job do Trivy falhar no setup ("lockfile missing pin
+  for ...@<sha>") e o `--verify` reprovar. Corrigido na mesma passada
+  (ver cabeçalho do `actions.lock`).
+- **Dependências do simulador atualizadas em 2026-12-09** — o Dependabot
+  abriu 5 alertas no push inicial (2 CRITICAL em `tinypool` 1.1.1 via
+  vitest 3.2.7 + 3 MEDIUM em `vitest`/`@vitest/mocker`). Corrigido com
+  o upgrade vitest 3.2.7 → 4.1.12 (npm 11; o npm 10 local falha com
+  `Cannot read properties of null (reading 'edgesOut')` nesse grafo):
+  o vitest 4 não depende mais do `tinypool`, que saiu da árvore; os
+  49 testes passam e o `npm audit` do CI ficou limpo.
 - **Frame-buster**: o painel é servido pelo Fastify com `frame-ancestors
   'none'` por header (A7) — não há meta CSP com diretiva válida só por
   header (A39).
