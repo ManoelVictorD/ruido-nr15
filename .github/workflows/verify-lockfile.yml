@@ -4,9 +4,10 @@
 # projeto gh-actions-lock): ela confere que cada `uses:` dos workflows tem
 # entrada no `.github/workflows/actions.lock` e que o commit travado é o
 # que a tag resolve — e o runner impõe o lockfile de novo no início do job.
-# A action de verificação é travada no lockfile como as demais (ref
-# `verify/v0.5.1`, commit 5fa07d19c267d19e29f4341f10fdf7f516375038); o
-# Dependabot (github-actions) propõe o bump quando sai versão nova.
+# Todas as Actions fixadas por SHA completo (A17); a action de verificação
+# é travada no lockfile como as demais (ref `verify/v0.5.1`, commit
+# 5fa07d19c267d19e29f4341f10fdf7f516375038); o Dependabot (github-actions)
+# propõe o bump quando sai versão nova.
 name: verify-lockfile
 
 on:
@@ -25,7 +26,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - uses: github/gh-actions-lock@verify/v0.5.1
+      - uses: github/gh-actions-lock@5fa07d19c267d19e29f4341f10fdf7f516375038 # verify/v0.5.1

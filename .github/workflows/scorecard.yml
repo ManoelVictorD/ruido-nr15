@@ -1,16 +1,21 @@
 # ruido-nr15 — OSSF Scorecard (baseline A18, P2).
 # Mede a postura de segurança da cadeia de suprimentos (branch protection,
 # dependências fixadas, CI) de forma padronizada.
+# Todas as Actions fixadas por SHA completo (A17). `permissions: read-all`
+# no topo: o Scorecard precisa ler a branch protection via API (o token
+# com só `contents: read` recebe 404 e o check BranchProtection marcava
+# "protection not enabled" — ver auditoria 09/12/2026). O gatilho
+# `branch_protection_rule` reavalia o Scorecard quando a proteção muda.
 name: Scorecard
 
 on:
+  branch_protection_rule:
   push:
     branches: [main]
   schedule:
     - cron: "0 6 * * 1"
 
-permissions:
-  contents: read
+permissions: read-all
 
 jobs:
   analysis:
@@ -22,17 +27,17 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: OSSF Scorecard
-        uses: ossf/scorecard-action@v2.4.1
+        uses: ossf/scorecard-action@f49aabe0b5af0936a0987cfb85d86b75731b0186 # v2.4.1
         with:
           results_file: results.sarif
           results_format: sarif
           publish_results: true
       - name: Enviar SARIF ao code scanning
-        uses: github/codeql-action/upload-sarif@v3.39.5
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
         with:
           sarif_file: results.sarif
           category: scorecard

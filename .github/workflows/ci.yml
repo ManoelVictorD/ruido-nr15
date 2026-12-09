@@ -1,15 +1,16 @@
-# ruido-nr15 — CI (baseline A1/A2/A3/A12/A17/A19/A23/A32/A34/A36).
+# ruido-nr15 — CI (baseline A1/A2/A3/A12/A17/A19/A23/A32/A34/A36/A39).
 #
 # Jobs bloqueantes: build+testes, Gitleaks (histórico completo), auditoria de
 # dependências (npm audit HIGH/CRITICAL), SAST (Semgrep ERROR + SARIF),
-# Trivy fs (HIGH/CRITICAL + SBOM CycloneDX), firmware (PlatformIO build +
-# testes Unity nativos).
-# Actions por tag semântica COMPLETA + `.github/workflows/actions.lock`
-# (A34 — o lockfile é o sucessor do pin por SHA para `uses:`; o runner impõe
-# os commits travados e o workflow verify-lockfile.yml verifica o lockfile).
-# O pin por SHA continua valendo para imagens de container (A17/A34):
-# Dockerfile e docker-compose.yml usam `@sha256:`. Permissões mínimas por job
-# (A23). Nenhum job usa `continue-on-error: true` nem `|| true` — falha é falha.
+# CodeQL (security-extended), Trivy fs (HIGH/CRITICAL + SBOM CycloneDX),
+# firmware (PlatformIO build + testes Unity nativos), Zizmor, console
+# silencioso (A39) e verificação do actions.lock.
+# Todas as Actions de terceiros são fixadas por SHA completo (A17 — nunca
+# por tag); o Dependabot propõe PR quando sai versão nova do SHA. O
+# `.github/workflows/actions.lock` trava cada Action e suas transitivas e é
+# verificado no CI (verify-lockfile.yml). Permissões mínimas por job (A23).
+# Falha é falha: nenhum job ignora erro — comando de auditoria que falha
+# reprova o job, sem mascaramento.
 name: CI
 
 on:
@@ -28,11 +29,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
-      - name: Node 24 (com patch de segurança vigente — A32)
-        uses: actions/setup-node@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          node-version: "24"
+          persist-credentials: false
+      - name: Node 24.22.3 (com patch de segurança vigente — A32)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.3"
       - run: node --version
       - name: Painel — instalar, typecheck, testes, build
         working-directory: panel
@@ -60,11 +63,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Gitleaks (histórico completo — A1)
-        uses: gitleaks/gitleaks-action@v2.3.9
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -74,11 +78,13 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
-      - name: Node 24 (A32)
-        uses: actions/setup-node@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          node-version: "24"
+          persist-credentials: false
+      - name: Node 24.22.3 (A32)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.3"
       - name: npm audit — painel (A2)
         working-directory: panel
         run: |
@@ -106,20 +112,49 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Python 3.12 (A32)
-        uses: actions/setup-python@v5.6.0
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      # A17 — pip sem pin vira alerta PinnedDependencies do Scorecard:
+      # pipx com versão exata (mesmo padrão do radar-vivo; o pipx não é
+      # um comando pip e a versão exata é imutável no PyPI).
+      - name: Instalar Semgrep 1.188.0
+        run: pipx install semgrep==1.188.0
       - name: Semgrep (A3 — ERROR bloqueia)
         run: |
-          pip install semgrep
           semgrep --config auto --severity ERROR --error --sarif --output semgrep.sarif .
       - name: Enviar SARIF ao code scanning (A19)
-        uses: github/codeql-action/upload-sarif@v3.39.5
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
         with:
           sarif_file: semgrep.sarif
           category: semgrep
+
+  codeql:
+    name: CodeQL (security-extended)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      # A19 — CodeQL com a suíte security-extended: segundo motor de SAST
+      # (além do Semgrep) e a ferramenta que o OSSF Scorecard reconhece
+      # no check SAST (o Semgrep via SARIF não era detectado).
+      - name: Inicializar CodeQL (security-extended)
+        uses: github/codeql-action/init@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - name: Analisar com CodeQL
+        uses: github/codeql-action/analyze@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        with:
+          category: "/language:javascript-typescript"
 
   trivy:
     name: Trivy fs (HIGH/CRITICAL) + SBOM
@@ -128,9 +163,11 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Trivy fs — HIGH/CRITICAL bloqueia (A2)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -139,19 +176,19 @@ jobs:
           format: sarif
           output: trivy.sarif
       - name: Enviar SARIF ao code scanning (A19)
-        uses: github/codeql-action/upload-sarif@v3.39.5
+        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
         with:
           sarif_file: trivy.sarif
           category: trivy
       - name: SBOM CycloneDX (A25)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: .
           format: cyclonedx
           output: sbom.cyclonedx.json
       - name: Publicar SBOM como artefato
-        uses: actions/upload-artifact@v4.6.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: sbom-cyclonedx
           path: sbom.cyclonedx.json
@@ -162,13 +199,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Python 3.12 (A32)
-        uses: actions/setup-python@v5.6.0
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
-      - name: Instalar PlatformIO
-        run: pip install platformio
+      # A17 — mesmo padrão do Semgrep acima: pipx com versão exata.
+      - name: Instalar PlatformIO 6.2.0
+        run: pipx install platformio==6.2.0
       - name: Testes nativos (Unity — matemática NR-15, máquina de estados)
         working-directory: firmware
         run: pio test -e native
@@ -183,8 +223,78 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - name: Dependency review — falha se o PR trouxer HIGH/CRITICAL (A16)
-        uses: actions/dependency-review-action@v4.9.0
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
         with:
           fail-on-severity: high
+
+  zizmor:
+    name: Zizmor (auditoria dos workflows)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Auditar workflows com zizmor
+        uses: zizmorcore/zizmor-action@bd12b495c90993a4301c73398142281a61499af3 # v0.9.0
+        with:
+          inputs: .github/workflows/
+          advanced-security: false
+          online-audits: false
+
+  console:
+    name: Console silencioso (A39)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Node 24.22.3 (A32)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.22.3"
+      - name: Painel — instalar e build
+        working-directory: panel
+        run: |
+          npm ci
+          npm run build
+      # A39 — o console tem que estar TOTALMENTE silencioso (zero
+      # mensagens de qualquer nível). O script sobe o painel construído e
+      # o abre no Chrome pré-instalado do runner, pilotado via CDP com o
+      # WebSocket nativo do Node 24 (scripts/console-check.mjs) — SEM
+      # dependência nova: o `npm install playwright` travou o sankey-vivo
+      # num check de segurança do sistema (08/12/2026), por isso a rota
+      # é o navegador do runner. Sem Chrome pré-instalado o script aborta
+      # com exit 2 e mensagem clara (nada é instalado).
+      #
+      # Diferença para o radar-vivo: aqui o painel NÃO é um site estático
+      # — é o app Fastify (panel/server/server.mjs), que serve o dist/ e
+      # a API (/api/state, /api/history) no mesmo processo. O `vite
+      # preview` não serviria a API (o proxy /api só existe no dev
+      # server), então o check sobe o servidor real, em modo demonstração
+      # (sensor virtual embutido, sem broker MQTT), em 127.0.0.1:3000 —
+      # o servidor já escuta só em 127.0.0.1 por padrão (HOST=127.0.0.1).
+      - name: Console silencioso (A39)
+        run: |
+          cd panel
+          HOST=127.0.0.1 PORT=3000 node server/server.mjs > /tmp/ruido-server.log 2>&1 &
+          SERVER_PID=$!
+          # Limpeza do servidor ao fim do passo; "|| :" garante que a
+          # limpeza nunca seja confundida com mascaramento de falha (A2).
+          trap 'kill $SERVER_PID 2>/dev/null || :' EXIT
+          for i in $(seq 1 30); do
+            curl -fsS -o /dev/null http://127.0.0.1:3000/api/health && break
+            sleep 1
+          done
+          curl -fsS -o /dev/null http://127.0.0.1:3000/api/health
+          curl -fsS -o /dev/null http://127.0.0.1:3000/
+          cd ..
+          node scripts/console-check.mjs --url http://127.0.0.1:3000/ || { RC=$?; echo '--- log do servidor (para diagnóstico) ---'; cat /tmp/ruido-server.log; exit $RC; }
