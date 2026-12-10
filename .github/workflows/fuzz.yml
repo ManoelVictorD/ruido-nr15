@@ -1,0 +1,39 @@
+# A46 — fuzzing em CI (fast-check, property-based) (baseline v2.9).
+# TypeScript não tem fuzzer nativo na A46; fast-check é a camada equivalente:
+# gera milhares de entradas aleatórias e falha se o parser quebrar.
+# O harness fica em simulator/fuzz/fuzz-command.ts (sem sufixo .test — o
+# `npm test` padrão não o pega) e roda só aqui, via
+# simulator/fuzz/vitest.fuzz.config.ts. O alvo é o despacho de comandos
+# MQTT do simulador (simulator/src/simulator.ts + stateMachine.ts); o
+# firmware C++ (PlatformIO) não tem harness de fuzz nos templates da
+# baseline — registrado como N/A na evidência do lote.
+# FUZZ_RUNS escala as execuções (padrão 1000; o job usa 5000).
+name: fuzz
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 8 * * 0'
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      FUZZ_RUNS: '5000'
+    defaults:
+      run:
+        working-directory: simulator
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: npm ci
+      # fast-check é devDependency do simulador (simulator/package.json +
+      # simulator/package-lock.json), instalado aqui pelo `npm ci` acima.
+      # NUNCA instalar ad-hoc: o zizmor `adhoc-packages` falha o CI.
+      - run: npx vitest run --config fuzz/vitest.fuzz.config.ts
