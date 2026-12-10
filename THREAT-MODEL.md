@@ -49,14 +49,14 @@
 | A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node 24, React 19, Vite 6, Fastify 5, PlatformIO com `espressif32@6.10.0` fixado |
 | A15 Branch protection no main | ✅ PASSA | Ativada pós-publicação (status checks do CI exigidos, sem exigir PR) |
 | A16 Dependency review em PRs | ✅ PASSA | Job `dependency-review` (falha em HIGH) |
-| A17 Actions por SHA / imagens por digest | ✅ PASSA | Actions por tag semântica completa + lockfile (A34 — sucessor do pin por SHA para `uses:`); **imagens por digest `@sha256:`** (Dockerfile `node:24-alpine`, compose `eclipse-mosquitto:2.0.21`) |
+| A17 Actions por SHA / imagens por digest | ✅ PASSA | Actions por tag semântica completa + lockfile (A34 — sucessor do pin por SHA para `uses:`); **imagens por digest `@sha256:`** (Dockerfile `node:24.24.0-alpine`, compose `eclipse-mosquitto:2.0.21`) |
 | A18 OSSF Scorecard | ✅ PASSA | Workflow `scorecard.yml` (publica SARIF) |
 | A19 SARIF enviado ao code scanning | ✅ PASSA | Semgrep + Trivy + Scorecard enviam SARIF |
 | A20 Timeout e limite de payload | ✅ PASSA | `bodyLimit` 1 MB, `connectionTimeout` 30 s no Fastify |
 | A21 Teste adversário com IA | ✅ PASSA | Ver §5 abaixo (vetores tentados e resultados) |
 | A22 Resiliência e previsibilidade | ✅ PASSA | Estado explícito com log de transições (eventos); erro tratado; ambiente reproduzível por `npm ci` + `docker compose` (setup por script, não manual) |
 | A23 Permissões mínimas do CI | ✅ PASSA | `contents: read` no topo; `security-events: write` só nos jobs de SARIF |
-| A24 Segurança de container | ✅ PASSA | Imagem mínima (`node:24-alpine`), processo não-root (`USER node`), sem segredo na imagem, Trivy na imagem via fs scan |
+| A24 Segurança de container | ✅ PASSA | Imagem mínima (`node:24.24.0-alpine`), processo não-root (`USER node`), sem segredo na imagem, Trivy na imagem via fs scan |
 | A25 SBOM + proveniência | ✅ PASSA | Job Trivy gera `sbom.cyclonedx.json` e publica como artefato do CI |
 | A26 Plano de resposta a incidente | ✅ PASSA | `SECURITY.md` (quem age, conter, prazo P0 24 h, comunicar, registrar) |
 | A27 Segurança de domínio | N/A | Sem domínio próprio neste projeto |
@@ -64,7 +64,7 @@
 | A29 PWA / service worker | N/A | Não é PWA — não há service worker |
 | A30 Mapa OWASP Top 10:2025 + API 2023 | ✅ PASSA | Ver §4 abaixo |
 | A31 Security Advisor + teste A/B | N/A | Sem Supabase/banco — não há migration |
-| A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 22.23.5 (CI usa Node 24; `engines` fixado); Python 3.12 no CI (firmware) |
+| A32 Runtime com patch vigente | ✅ PASSA | Node ≥ 24.24.0 (CI usa Node 24.24.0; `engines` fixado); Python 3.12 no CI (firmware) |
 | A33 Descompactação segura | N/A | Nenhuma extração de tar/zip no código |
 | A34 Texto não confiável nunca alimenta shell/agente + lockfile | ✅ PASSA | Nenhum workflow usa `pull_request_target` nem interpola texto de issue/PR em `run:`; `actions.lock` presente e verificado localmente (`--verify-local`: cobertura completa) e no CI (`verify-lockfile.yml`) |
 | A35 Contas de bot / GitHub Apps | N/A | Nenhum bot/App com escrita neste repo |

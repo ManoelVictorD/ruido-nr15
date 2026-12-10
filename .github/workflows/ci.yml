@@ -32,10 +32,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Node 24.22.3 (com patch de segurança vigente — A32)
+      - name: Node 24.24.0 (com patch de segurança vigente — A32)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
       - run: node --version
       - name: Painel — instalar, typecheck, testes, build
         working-directory: panel
@@ -81,10 +81,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Node 24.22.3 (A32)
+      - name: Node 24.24.0 (A32)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
       - name: npm audit — painel (A2)
         working-directory: panel
         run: |
@@ -257,10 +257,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Node 24.22.3 (A32)
+      - name: Node 24.24.0 (A32)
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: "24.22.3"
+          node-version: "24.24.0"
       - name: Painel — instalar e build
         working-directory: panel
         run: |
