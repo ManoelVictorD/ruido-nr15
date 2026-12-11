@@ -72,6 +72,7 @@
 | A37 Gate de regressão de RLS | N/A | Sem Supabase |
 | A38 Ferramentas de acesso remoto | N/A | Nenhuma ferramenta de acesso remoto neste projeto |
 | A39 Console do navegador silencioso | ✅ PASSA | Verificado por leitura REAL do console com Playwright headless: **0 mensagens** (ver §6) |
+| A49 Canary token (tripwire de detecção) | ✅ PLANTADA 11/12 | URL: https://canarytokens.com/articles/stuff/boto8ga398bpfeetkflvp5dvk/payments.js, alerta para victorduarterabelo@gmail.com (tipo URL, nunca credencial) |
 
 ## 4. Mapa OWASP (A30)
 
@@ -165,3 +166,4 @@ Evidência: log completo da verificação no relatório de entrega do builder.
 - **Frame-buster**: o painel é servido pelo Fastify com `frame-ancestors
   'none'` por header (A7) — não há meta CSP com diretiva válida só por
   header (A39).
+

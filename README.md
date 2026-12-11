@@ -140,6 +140,7 @@ O CI roda tudo isso + Gitleaks (histórico completo) + `npm audit
   (ver `mosquitto/mosquitto.conf` e `THREAT-MODEL.md`).
 - Ver `SECURITY.md` (como reportar vulnerabilidade) e `THREAT-MODEL.md`
   (ameaças, controles e o mapa OWASP Top 10:2025).
+- **Canary token (A49):** tripwire de detecção — https://canarytokens.com/articles/stuff/boto8ga398bpfeetkflvp5dvk/payments.js — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor.
 
 ## Identidade visual
 
@@ -192,3 +193,4 @@ risco ficariam indistinguíveis; não é cor de marca.
 ## Licença
 
 MIT — ver `LICENSE`.
+
