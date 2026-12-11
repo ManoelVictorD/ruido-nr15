@@ -11,9 +11,13 @@ on:
     branches: [main]
   schedule:
     - cron: '0 7 * * 1'
+permissions:
+  contents: read
+
 jobs:
   socket:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
