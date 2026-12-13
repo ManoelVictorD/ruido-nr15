@@ -1,0 +1,28 @@
+# ruido-nr15 — ACL de exemplo para o broker na LAN (modo hardware real).
+#
+# Use com autenticação ligada no Mosquitto:
+#   allow_anonymous false
+#   password_file /mosquitto/config/passwd
+#   acl_file /mosquitto/config/acl
+# Crie os usuários com: mosquitto_passwd -c mosquitto/passwd firmware
+# (repita para painel e simulador, sem o -c nas seguintes).
+#
+# Cada papel só alcança os tópicos do seu trabalho: o firmware publica
+# telemetria/eventos e só ESCUTA comando; o painel faz o inverso. Assim,
+# mesmo com a credencial do ESP32, ninguém injeta comando nem telemetria
+# falsa em nome do painel — e vice-versa.
+
+user firmware
+topic write ruido-nr15/telemetria
+topic write ruido-nr15/eventos
+topic read ruido-nr15/comando
+
+user painel
+topic read ruido-nr15/telemetria
+topic read ruido-nr15/eventos
+topic write ruido-nr15/comando
+
+user simulador
+topic write ruido-nr15/telemetria
+topic write ruido-nr15/eventos
+topic read ruido-nr15/comando

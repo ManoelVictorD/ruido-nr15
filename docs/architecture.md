@@ -40,7 +40,7 @@ Modo demonstração (sensor virtual no painel) — o painel abre sem nada
 
 | Componente | Responsabilidade | Tecnologia |
 |---|---|---|
-| Firmware | Amostrar o microfone, calcular dB(A)/dose/NEN, máquina de estados, buzzer/LED, MQTT | ESP32, PlatformIO, Arduino core, PubSubClient |
+| Firmware | Amostrar o microfone, calcular nível estimado em dB (sem ponderação A)/dose/NEN, máquina de estados, buzzer/LED, MQTT | ESP32, PlatformIO, Arduino core, PubSubClient |
 | Simulador | Sensor virtual (4 cenários) + mesma matemática do firmware, publica nos mesmos tópicos | TypeScript, mqtt.js, Vitest |
 | Painel (servidor) | Assina MQTT, modo demonstração embutido, API REST, relatório NR-15, headers de segurança | Node 24, Fastify |
 | Painel (UI) | Medidor, dose, histórico, cenários, comandos, eventos, exportação | React 19, Vite |
@@ -49,29 +49,63 @@ Modo demonstração (sensor virtual no painel) — o painel abre sem nada
 ### Formatos (contrato entre firmware, simulador e painel)
 
 Telemetria (`ruido-nr15/telemetria`, retain):
-`{db_a, leq_1min, dose_pct, nen_db, tempo_restante_min, estado, cenario, ts}`
+`{db_a, leq_1min, dose_pct, nen_db, tempo_restante_min, estado, cenario?, ts}`.
+O firmware real NÃO envia `cenario` (só simulador/demo), envia `ts` em
+millis de uptime e usa sentinela `-1` para "sem leitura/sem limite" — o
+painel aceita e normaliza tudo isso (cenário em allowlist quando presente,
+campos fora do contrato descartados, payload com teto de 4 KB). `db_a`
+mantém o nome por compatibilidade, mas o valor é **dB estimado sem
+ponderação A** (o MAX9814 não tem filtro A) — a UI e o relatório rotulam
+"dB (est.)"; "dB(A)" só aparece nos limites normativos da NR-15.
 
 Eventos (`ruido-nr15/eventos`):
-`{tipo, detalhe, ts}` — tipos: `estado`, `buzzer`, `comando`, `cenario`.
+`{tipo, detalhe, ts}` — tipos: `estado`, `buzzer`, `comando`, `cenario`,
+`pico` (nível acima de 115 dB). O painel só aceita tipo em allowlist,
+detalhe string limitado e esses três campos; flood é limitado por
+rate-limit e a persistência é atômica e agrupada.
 
 Comandos (`ruido-nr15/comando`):
 `{acao: "silenciar" | "resetar_dose" | "cenario", valor?, ts}`.
 
 ### Máquina de estados
 
-`normal` → `atencao` (80–84,9 dB(A), nível de ação) → `alerta`
-(85–89,9 dB(A)) → `critico` (≥ 90 dB(A) sustentado ou dose ≥ 100%).
-`falha` quando o sensor sai da faixa. Subida exige 10 s sustentados;
-descida tem histerese de 3 dB; `critico` por dose é travado até
-`resetar_dose`. A mesma máquina existe em C++ (`firmware/src/state.*`) e
+`normal` → `atencao` (80–84,9 dB, nível de ação) → `alerta`
+(85–89,9 dB) → `critico` (≥ 90 dB sustentado ou dose ≥ 100%).
+`falha` quando o sensor sai da faixa. Subida exige 10 s sustentados
+mirando o MESMO estado-alvo (trocar de alvo zera a contagem); descida tem
+histerese de 3 dB; `critico` por dose é travado até `resetar_dose`.
+Acima de 115 dB a exposição não é permitida sem proteção: a dose acumula
+com o teto do último ponto da tabela (115 dB → 7 min), gera evento `pico`
+e o relatório marca **não conforme** — um pico de 1 s não trava a dose em
+100% pelo turno, mas também nunca vira "conforme". A mesma máquina existe em C++ (`firmware/src/state.*`) e
 em TypeScript (`simulator/src/stateMachine.ts`) — os testes conferem os
 dois lados com os mesmos casos.
 
 ### Persistência
 
-Eventos em `panel/data/events.json` (append-only, local, cap de 500).
-Histórico de telemetria em memória (cap de 300 amostras, 1/s). Nada sai
-da máquina; nenhum dado pessoal é coletado.
+Eventos em `panel/data/events.json` (local, cap de 500, escrita atômica
+agrupada). Histórico de telemetria em memória (cap de 300 amostras). O
+relatório rotula a **janela real** das amostras retidas (início/fim) e
+calcula a dose com o intervalo real entre amostras (firmware publica a
+cada 2 s) e o nível exato — a janela não é o turno inteiro. Nada sai da
+máquina; nenhum dado pessoal é coletado.
+
+### Dois modos de broker (não confundir)
+
+1. **Simulador/painel na mesma máquina** — o `docker-compose.yml` sobe o
+   Mosquitto só em `127.0.0.1:1883`, anônimo: a autenticação é o loopback.
+   É o modo das opções 1–2 do README. O ESP32 **não** alcança esse broker.
+2. **Hardware real (ESP32 na LAN)** — o broker precisa escutar na rede
+   local, e aí anônimo é inaceitável (qualquer aparelho injetaria
+   telemetria falsa e `resetar_dose`). Configure no Mosquitto:
+   `allow_anonymous false`, `password_file` + `acl_file` (exemplo em
+   `mosquitto/acl.example`: firmware só publica telemetria/eventos e
+   escuta comando; painel faz o inverso) e, de preferência, TLS na porta
+   8883. No firmware, preencha `MQTT_USERNAME`/`MQTT_PASSWORD` e
+   `MQTT_USE_TLS 1` + `MQTT_CA_CERT` no `secrets.h` (sem CA o firmware se
+   recusa a conectar). No painel/simulador, a credencial vai na URL:
+   `MQTT_BROKER=mqtts://painel:SENHA@192.168.0.100:8883` — a URL nunca
+   aparece em `/api/health` nem em log (só host mascarado).
 
 ## 3. Decisões (registro)
 
@@ -83,8 +117,8 @@ da máquina; nenhum dado pessoal é coletado.
 | Painel com modo demonstração embutido | Exigir broker para abrir o painel | A interface tem que abrir e funcionar no navegador sem nada instalado (regra 20) |
 | Fastify em vez de Express | Express | Body limit e timeout nativos, performance, validação explícita |
 | React sem biblioteca de componentes | shadcn/ui, MUI | O painel é pequeno; componentes próprios mantêm o controle total do visual industrial (modelo shadcn: possuir o código) |
-| Sem autenticação no painel | Login + senha | Painel local (127.0.0.1 por padrão); expor exige reverse proxy com auth — documentado no THREAT-MODEL |
-| MAX9814 em vez de KY-038 | KY-038 (comparador) | O MAX9814 dá saída analógica com AGC — permite estimar dB(A); o KY-038 só dá limiar digital |
+| Comando do painel com token/loopback | Login + senha / sem proteção | `POST /api/command` só de loopback ou com `PANEL_TOKEN` (header `x-panel-token`), com rate-limit e checagem de Origin; no Docker (`HOST=0.0.0.0`) configure `PANEL_TOKEN`. Leitura continua local por padrão |
+| MAX9814 em vez de KY-038 | KY-038 (comparador) | O MAX9814 dá saída analógica com AGC — permite estimar o nível em dB (sem ponderação A); o KY-038 só dá limiar digital |
 | Sem WhatsApp na v1 | Alerta no WhatsApp (como o gas-seguro) | Escopo v1: dose + relatório; alerta por WhatsApp é evolução documentada no roadmap |
 
 ## 4. Riscos
@@ -98,9 +132,10 @@ da máquina; nenhum dado pessoal é coletado.
 - **Ruído impulsivo vs contínuo** — a NR-15 trata ruído de impacto no
   Anexo 2 (limite 130 dB(C) de pico). A v1 mede ruído contínuo/intermitente
   (Anexo 1); picos são registrados, mas o relatório não cobre o Anexo 2.
-- **Broker sem autenticação na rede local** — Mosquitto com
-  `allow_anonymous` só em 127.0.0.1 (compose); expor o broker exige
-  usuário/senha + ACL (v2, documentado no THREAT-MODEL).
+- **Broker na rede local** — `allow_anonymous` só existe no modo loopback
+  (compose, simulador/painel). No modo hardware o broker escuta na LAN com
+  usuário/senha + ACL por tópico e TLS opcional no firmware (ver "Dois
+  modos de broker" acima); comando MQTT passa por parser JSON estrito.
 - **Dose acumulada em memória** — reiniciar o ESP32 zera a dose do turno;
   o painel mantém o histórico em memória. Persistência em flash é v2.
 

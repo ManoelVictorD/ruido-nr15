@@ -59,7 +59,7 @@ do ADC1 serve — ajuste `kPinMic` em `firmware/src/main.cpp`.
 
 | Sintoma | Causa provável |
 |---|---|
-| Leitura sempre 0 dB(A) / estado `falha` | OUT solto ou no pino errado; terra comum ausente; MAX9814 sem alimentação |
+| Leitura sempre 0 dB (est.) / estado `falha` | OUT solto ou no pino errado; terra comum ausente; MAX9814 sem alimentação |
 | Leitura travada em 4095 (ADC no máximo) | OUT ligado em 5 V ou curto com VCC — desligue e revise |
 | Leitura oscilando sem som | Fonte USB ruidosa; fio do OUT longo demais (antena). Use fio curto e, se preciso, capacitor de 100 nF entre OUT e GND |
 | Buzzer não toca | Buzzer passivo no lugar do ativo; resistor errado; GPIO 25 ocupado por outro componente |

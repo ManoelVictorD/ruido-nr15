@@ -44,8 +44,11 @@ Este projeto é um protótipo de medição **indicativa** de ruído ocupacional:
 
 ## Boas práticas para quem instala
 
-- Nunca exponha o painel (`127.0.0.1` por padrão) nem o broker Mosquitto
-  na rede sem reverse proxy com autenticação (ver `THREAT-MODEL.md`).
+- Nunca exponha o painel (`127.0.0.1` por padrão) na rede sem
+  `PANEL_TOKEN` configurado (o comando só aceita loopback ou token) — e,
+  para exposição além da LAN, use reverse proxy com autenticação. Broker
+  Mosquitto na rede (modo hardware) exige autenticação + ACL por tópico,
+  com TLS de preferência (ver `THREAT-MODEL.md` e `docs/architecture.md`).
 - Nunca commite `firmware/src/secrets.h` — use o
   `secrets.h.example` como modelo.
 - Recalibre o sensor a cada 3 meses (ver `docs/calibracao.md`).

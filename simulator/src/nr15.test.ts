@@ -10,6 +10,7 @@ import {
   allowedTimeMinutes,
   classifyLevel,
   doseForExposure,
+  isProhibitedLevel,
   leq,
   minutesRemaining,
   nen,
@@ -69,8 +70,13 @@ describe("dose", () => {
     expect(doseForExposure(60, 480)).toBe(0);
   });
 
-  it("acima de 115 dB(A): dose infinita (não permitido)", () => {
-    expect(doseForExposure(118, 1)).toBe(Number.POSITIVE_INFINITY);
+  it("acima de 115 dB(A): dose com teto tabelado (115 → 7 min), nunca infinita", () => {
+    // 7 min a 118 dB acumulam como 7 min a 115 = 100%; 1 s de pico é ~0,24%.
+    expect(doseForExposure(118, 7)).toBeCloseTo(100, 6);
+    expect(doseForExposure(116, 1 / 60)).toBeCloseTo(100 / (7 * 60), 6);
+    expect(Number.isFinite(doseForExposure(130, 480))).toBe(true);
+    expect(isProhibitedLevel(115.1)).toBe(true);
+    expect(isProhibitedLevel(115)).toBe(false);
   });
 
   it("dose total soma as faixas", () => {
@@ -83,13 +89,14 @@ describe("dose", () => {
     ).toBeCloseTo(100, 6);
   });
 
-  it("dose total com faixa proibida é infinita", () => {
-    expect(
-      totalDose([
-        { levelDb: 85, minutes: 60 },
-        { levelDb: 120, minutes: 1 },
-      ]),
-    ).toBe(Number.POSITIVE_INFINITY);
+  it("dose total com faixa proibida é finita (teto em 115) — proibição é flag à parte", () => {
+    const dose = totalDose([
+      { levelDb: 85, minutes: 60 },
+      { levelDb: 120, minutes: 1 },
+    ]);
+    expect(Number.isFinite(dose)).toBe(true);
+    expect(dose).toBeCloseTo(60 / 480 * 100 + 1 / 7 * 100, 6);
+    expect(isProhibitedLevel(120)).toBe(true);
   });
 
   it("tempo zero não acumula", () => {

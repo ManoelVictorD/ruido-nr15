@@ -3,6 +3,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  isScenario,
+  maskBrokerUrl,
+  MAX_EVENTS,
+  MAX_TELEMETRY_LOG,
   scenarioLevel,
   Simulator,
   SCENARIOS,
@@ -117,6 +121,52 @@ describe("Simulator", () => {
 
   it("todos os cenários são válidos", () => {
     expect(SCENARIOS).toEqual(["escritorio", "fabrica", "pico", "sensor-fault"]);
+  });
+
+  it("cenário inválido é recusado (CLI e construtor), sem telemetria lixo", () => {
+    expect(isScenario("fabrica")).toBe(true);
+    expect(isScenario("lua")).toBe(false);
+    expect(isScenario("")).toBe(false);
+    expect(() => new Simulator({ scenario: "lua" as never })).toThrow(/cenário inválido/);
+  });
+
+  it("pico de 1 s acima de 115 dB: evento pico, dose pequena, sem travar em 100%", () => {
+    let level = 116;
+    const sim = new Simulator({ scenario: "fabrica", levelOverride: () => level });
+    const t1 = sim.readOnce();
+    expect(t1.dose_pct).toBeGreaterThan(0);
+    expect(t1.dose_pct).toBeLessThan(1); // teto tabelado: ~0,24%
+    expect(sim.events.filter((e) => e.tipo === "pico")).toHaveLength(1);
+    // Continua acima: não repete o evento a cada segundo.
+    sim.readOnce();
+    expect(sim.events.filter((e) => e.tipo === "pico")).toHaveLength(1);
+    // Volta ao normal: estado não fica travado em critico pela dose.
+    level = 60;
+    const readings = runTicks(sim, 15);
+    expect(readings.at(-1)!.estado).toBe("normal");
+    expect(sim.dose).toBeLessThan(1);
+    // Nova excursão gera novo evento de pico.
+    level = 118;
+    sim.readOnce();
+    expect(sim.events.filter((e) => e.tipo === "pico")).toHaveLength(2);
+  });
+
+  it("tetos de memória: events e telemetryLog não crescem sem limite", () => {
+    const sim = new Simulator({ scenario: "escritorio" });
+    runTicks(sim, MAX_TELEMETRY_LOG + 250);
+    expect(sim.telemetryLog.length).toBe(MAX_TELEMETRY_LOG);
+    for (let i = 0; i < MAX_EVENTS + 100; i++) {
+      sim.setScenario(i % 2 === 0 ? "fabrica" : "escritorio");
+    }
+    expect(sim.events.length).toBe(MAX_EVENTS);
+  });
+
+  it("maskBrokerUrl nunca expõe credencial", () => {
+    expect(maskBrokerUrl("mqtt://usuario:segredo@broker.local:1883/caminho?x=1")).toBe(
+      "mqtt://broker.local:1883",
+    );
+    expect(maskBrokerUrl("mqtts://broker.local:8883")).toBe("mqtts://broker.local:8883");
+    expect(maskBrokerUrl("não é url com segredo")).toBe("(broker configurado)");
   });
 
   it("Leq de 1 min acompanha o nível do cenário", () => {

@@ -24,20 +24,24 @@ float allowedTimeMinutes(float levelDb) {
 }
 
 float doseForExposure(float levelDb, float minutes) {
-  if (minutes <= 0.0f) return 0.0f;
-  const float allowed = allowedTimeMinutes(levelDb);
-  if (allowed == 0.0f) return INFINITY;  // nível não permitido
-  if (!isfinite(allowed)) return 0.0f;   // abaixo do limite: dose zero
+  if (minutes <= 0.0f || !isfinite(levelDb)) return 0.0f;
+  // Teto tabelado: acima de 115 dB a dose acumula como se fosse 115
+  // (7 min) — finita e proporcional ao tempo. Um pico de 1 s não trava a
+  // dose em 100% pelo turno; a proibição (> 115) é sinalizada por
+  // isProhibitedLevel/evento de pico e pelo relatório (nunca conforme).
+  const float capped = levelDb > kMaxPermittedDb ? kMaxPermittedDb : levelDb;
+  const float allowed = allowedTimeMinutes(capped);
+  if (!isfinite(allowed) || allowed <= 0.0f) return 0.0f;  // abaixo do limite
   return (minutes / allowed) * 100.0f;
+}
+
+bool isProhibitedLevel(float levelDb) {
+  return isfinite(levelDb) && levelDb > kMaxPermittedDb;
 }
 
 float totalDose(const float* levelsDb, const float* minutes, size_t count) {
   float dose = 0.0f;
-  for (size_t i = 0; i < count; i++) {
-    const float partial = doseForExposure(levelsDb[i], minutes[i]);
-    if (!isfinite(partial)) return INFINITY;
-    dose += partial;
-  }
+  for (size_t i = 0; i < count; i++) dose += doseForExposure(levelsDb[i], minutes[i]);
   return dose;
 }
 

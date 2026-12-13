@@ -10,7 +10,7 @@
 | # | Item | Especificação | Qtd. | Para quê |
 |---|---|---|---|---|
 | 1 | ESP32 DevKit v1 | ESP32-WROOM-32, USB micro ou USB-C, 30 pinos | 1 | Microcontrolador: amostra o microfone, calcula dose/NEN, MQTT |
-| 2 | Microfone MAX9814 | Módulo com AGC, saída analógica | 1 | Sensor de ruído (saída analógica com AGC — permite estimar dB(A)) |
+| 2 | Microfone MAX9814 | Módulo com AGC, saída analógica | 1 | Sensor de ruído (saída analógica com AGC — permite estimar o nível em dB, sem ponderação A) |
 | 3 | Buzzer ativo 5 V | Com oscilador interno (toca com nível alto) | 1 | Alerta sonoro local quando o estado é crítico |
 | 4 | LED 5 mm | Vermelho (alerta) | 1 | Indicação visual do estado |
 | 5 | Resistor 220 Ω | 1/4 W | 2 | Proteção do GPIO 25 (buzzer) e do GPIO 2 (LED) |
@@ -31,7 +31,7 @@
 ## O que NÃO comprar
 
 - **KY-038 no lugar do MAX9814** — ele só entrega um limiar digital
-  (alto/baixo), não a amplitude do som. Sem amplitude não há dB(A).
+  (alto/baixo), não a amplitude do som. Sem amplitude não há estimativa de nível em dB.
 - **Buzzer passivo** — precisa de sinal PWM para tocar; o firmware usa
   nível alto simples. Se só tiver o passivo, troque o componente.
 - **ESP32-CAM ou ESP32-S2 sem ADC1 livre** — o firmware usa o ADC1

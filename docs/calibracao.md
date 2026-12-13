@@ -9,10 +9,12 @@
 
 ## O que é o offset
 
-O firmware converte a tensão RMS do microfone em dB(A) assim:
+O firmware converte a tensão RMS do microfone em nível estimado em dB
+(**sem ponderação A** — não há filtro A no MAX9814, então o rótulo do
+painel é "dB (est.)", nunca dB(A) medido) assim:
 
 ```
-dB(A) = 20 × log10(Vrms) + offset
+dB (estimado) = 20 × log10(Vrms) + offset
 ```
 
 O `offset` (`kDbOffset`, em `firmware/src/main.cpp`, padrão `94.0`) é o
@@ -44,11 +46,11 @@ instalação tem o seu.
 - **Deriva.** Temperatura, umidade e envelhecimento do microfone mudam o
   offset. Recalibre a cada 3 meses ou sempre que o ambiente mudar.
 - **Frequência.** O MAX9814 não tem ponderação A de verdade (filtro que
-  imita o ouvido humano): o valor é uma *estimativa* de dB(A), não uma
-  medição ponderada. Sons muito graves ou muito agudos são medidos com
-  mais erro.
+  imita o ouvido humano): o valor é uma *estimativa* em dB sem ponderação,
+  não uma medição em dB(A). Sons muito graves ou muito agudos são medidos
+  com mais erro.
 - **Picos.** O AGC amortece picos curtos: um impacto de 120 dB(C) pode
-  aparecer como 105 dB(A) no painel. É por isso que o relatório não
+  aparecer como 105 dB (est.) no painel. É por isso que o relatório não
   avalia o Anexo 2 (ruído de impacto) — só registra os picos.
 
 ## Sem decibelímetro?

@@ -217,3 +217,217 @@ test("evento MQTT malformado é ignorado; evento válido aparece", async (t) => 
   assert.equal(body.events.length, 1);
   assert.equal(body.events[0].tipo, "estado");
 });
+
+test("telemetria exata do firmware (sem cenario, ts em millis, sentinelas -1) é aceita", async (t) => {
+  const s = await startServer();
+  t.after(() => s.close());
+  // Payload como firmware/src/main.cpp publica: sem `cenario`, ts = millis().
+  s.onTelemetry(JSON.stringify({
+    db_a: 88.5, leq_1min: 87.9, dose_pct: 1.2, nen_db: 70.0,
+    tempo_restante_min: 200.0, estado: "alerta", ts: 123456,
+  }));
+  let { body } = await json(s.base, "/api/state");
+  assert.equal(body.telemetry.db_a, 88.5);
+  assert.equal(body.telemetry.cenario, null);
+  assert.match(body.telemetry.ts, /^\d{4}-\d{2}-\d{2}T/); // normalizado p/ ISO
+  // Firmware abaixo de 85 dB: tempo_restante_min = -1 (sem limite) não rejeita.
+  s.onTelemetry(JSON.stringify({
+    db_a: 60.0, leq_1min: 59.0, dose_pct: 1.2, nen_db: 55.0,
+    tempo_restante_min: -1.0, estado: "normal", ts: 125456,
+  }));
+  ({ body } = await json(s.base, "/api/state"));
+  assert.equal(body.telemetry.db_a, 60);
+  assert.equal(body.telemetry.tempo_restante_min, null);
+  // Firmware em falha: db_a/leq/nen = -1 viram null, estado falha aparece.
+  s.onTelemetry(JSON.stringify({
+    db_a: -1.0, leq_1min: -1.0, dose_pct: 1.2, nen_db: -1.0,
+    tempo_restante_min: -1.0, estado: "falha", ts: 127456,
+  }));
+  ({ body } = await json(s.base, "/api/state"));
+  assert.equal(body.telemetry.estado, "falha");
+  assert.equal(body.telemetry.db_a, null);
+  // cenario presente fora da allowlist rejeita; campo extra é descartado.
+  s.onTelemetry(JSON.stringify({ ...TELEMETRY_OK, cenario: "lua" }));
+  s.onTelemetry(JSON.stringify({ ...TELEMETRY_OK, segredo: "nao-pode-aparecer" }));
+  ({ body } = await json(s.base, "/api/state"));
+  assert.equal(body.telemetry.cenario, "fabrica");
+  assert.equal(body.telemetry.segredo, undefined);
+});
+
+test("relatório: nível acima de 115 dB nunca é conforme (dose finita, com teto)", async (t) => {
+  let nowMs = Date.parse("2026-12-09T05:00:00.000Z");
+  const s = await startServer({ clock: () => new Date(nowMs) });
+  t.after(() => s.close());
+  for (let i = 0; i < 60; i++) {
+    s.onTelemetry(JSON.stringify({ ...TELEMETRY_OK, db_a: 120, estado: "critico" }));
+    nowMs += 1000;
+  }
+  const { body } = await json(s.base, "/api/report?format=json");
+  assert.equal(body.conforme, false);
+  assert.equal(body.nivel_proibido, true);
+  assert.equal(body.pico_max_db, 120);
+  assert.ok(Number.isFinite(body.dose_total_pct) && body.dose_total_pct > 0);
+  assert.equal(body.janela_segundos, 60);
+  assert.ok(body.janela_inicio && body.janela_fim);
+  const html = await json(s.base, "/api/report?format=html");
+  assert.match(html.text, /NÃO CONFORME/);
+  assert.match(html.text, /Janela real das amostras retidas/);
+  assert.match(html.text, /sem ponderação A/);
+  const csv = await json(s.base, "/api/report?format=csv");
+  assert.match(csv.text, /conforme;nao/);
+  assert.match(csv.text, /nivel_proibido_acima_115db;sim/);
+});
+
+test("relatório: dose usa dt real (firmware a cada 2 s) e nível exato (sem floor)", async (t) => {
+  let nowMs = Date.parse("2026-12-09T05:00:00.000Z");
+  const s = await startServer({ clock: () => new Date(nowMs) });
+  t.after(() => s.close());
+  // 30 amostras a 90 dB a cada 2 s = 60 s representados = 1 min a 90 dB.
+  for (let i = 0; i < 30; i++) {
+    s.onTelemetry(JSON.stringify({ ...TELEMETRY_OK, db_a: 90 }));
+    nowMs += 2000;
+  }
+  let { body } = await json(s.base, "/api/report?format=json");
+  assert.equal(body.janela_segundos, 60);
+  assert.equal(body.faixas[0].level, 90);
+  assert.equal(body.faixas[0].minutes, 1);
+  assert.ok(Math.abs(body.dose_total_pct - 100 / 240) < 0.01);
+  assert.equal(body.conforme, true);
+  // 89,9 dB entra na faixa 89,9 (não 89 por floor, que subestimaria a dose).
+  const s2 = await startServer({ clock: () => new Date(nowMs) });
+  t.after(() => s2.close());
+  for (let i = 0; i < 10; i++) {
+    s2.onTelemetry(JSON.stringify({ ...TELEMETRY_OK, db_a: 89.9 }));
+    nowMs += 1000;
+  }
+  ({ body } = await json(s2.base, "/api/report?format=json"));
+  assert.equal(body.faixas[0].level, 89.9);
+});
+
+test("health e log nunca expõem URL/credencial do broker", async (t) => {
+  process.env.MQTT_BROKER = "mqtt://usuario:segredo@broker.local:1883";
+  t.after(() => delete process.env.MQTT_BROKER);
+  const s = await startServer();
+  t.after(() => s.close());
+  const { body, text } = await json(s.base, "/api/health");
+  assert.equal(body.broker_configurado, true);
+  assert.equal(body.broker, undefined);
+  assert.doesNotMatch(text, /segredo|usuario|broker\.local/);
+  importCounter += 1;
+  const { maskBrokerUrl } = await import(`./server.mjs?test=${importCounter}`);
+  assert.equal(maskBrokerUrl(process.env.MQTT_BROKER), "mqtt://broker.local:1883");
+});
+
+test("comando exige token quando PANEL_TOKEN está configurado", async (t) => {
+  const s = await startServer({ panelToken: "token-de-teste" });
+  t.after(() => s.close());
+  const post = (headers = {}) =>
+    json(s.base, "/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ acao: "silenciar" }),
+    });
+  assert.equal((await post()).res.status, 401);
+  assert.equal((await post({ "x-panel-token": "errado" })).res.status, 401);
+  assert.equal((await post({ "x-panel-token": "token-de-teste" })).res.status, 200);
+  assert.equal((await post({ authorization: "Bearer token-de-teste" })).res.status, 200);
+});
+
+test("comando tem rate-limit e checagem de Origin (anti-CSRF)", async (t) => {
+  const s = await startServer({ commandRateLimit: 3 });
+  t.after(() => s.close());
+  const post = (headers = {}) =>
+    json(s.base, "/api/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify({ acao: "silenciar" }),
+    });
+  assert.equal((await post({ origin: "http://site-malicioso.example" })).res.status, 403);
+  assert.equal((await post()).res.status, 200);
+  assert.equal((await post()).res.status, 200);
+  const limited = await post();
+  assert.equal(limited.res.status, 429);
+  assert.equal(limited.res.headers.get("retry-after"), "60");
+});
+
+test("eventos MQTT: teto de payload, allowlist de campos/tipos, flood limitado, persistência atômica", async () => {
+  const s = await startServer();
+  const dataDir = process.env.RUIDO_NR15_DATA_DIR;
+  s.onEvent(JSON.stringify({ tipo: "estado", detalhe: "ok", ts: new Date().toISOString(), campo_livre: "x".repeat(100) }));
+  s.onEvent(JSON.stringify({ tipo: "tipo-inventado", detalhe: "não entra" }));
+  s.onEvent(JSON.stringify({ tipo: "estado", detalhe: 12345 })); // detalhe não-string vira ""
+  s.onEvent(JSON.stringify({ tipo: "estado", detalhe: "x".repeat(5000) })); // acima do teto de payload
+  for (let i = 0; i < 200; i++) {
+    s.onEvent(JSON.stringify({ tipo: "buzzer", detalhe: `flood ${i}` }));
+  }
+  const { body } = await json(s.base, "/api/events");
+  assert.ok(body.events.length <= 120, `flood limitado (veio ${body.events.length})`);
+  assert.ok(body.events.every((e) => typeof e.detalhe === "string"));
+  assert.ok(body.events.every((e) => e.campo_livre === undefined));
+  await s.close(); // flush da persistência agrupada
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const persisted = JSON.parse(readFileSync(join(dataDir, "events.json"), "utf-8"));
+  assert.ok(Array.isArray(persisted) && persisted.length > 0);
+  assert.ok(persisted.every((e) => Object.keys(e).sort().join(",") === "detalhe,tipo,ts"));
+  assert.ok(!readdirSync(dataDir).some((name) => name.includes(".tmp-")), "sem arquivo temporário residual");
+});
+
+test("events.json adulterado é sanitizado na carga (detalhe não-string não quebra)", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ruido-nr15-test-"));
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(join(dir, "events.json"), JSON.stringify([
+    { tipo: "estado", detalhe: { quebrado: true }, ts: "não é data", extra: 1 },
+    { tipo: "inventado", detalhe: "fora" },
+    "lixo",
+  ]));
+  process.env.RUIDO_NR15_DATA_DIR = dir;
+  importCounter += 1;
+  const { createServer } = await import(`./server.mjs?test=${importCounter}`);
+  const srv = createServer({ demo: false });
+  t.after(() => srv.close());
+  const state = srv.getState();
+  assert.equal(state.events.length, 1);
+  assert.equal(state.events[0].detalhe, "");
+  assert.equal(state.events[0].extra, undefined);
+});
+
+test("execução direta em modo MQTT sobe, fica viva e não vaza credencial", async (t) => {
+  const { spawn } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname } = await import("node:path");
+  const panelDir = dirname(dirname(fileURLToPath(import.meta.url)));
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const child = spawn(process.execPath, ["server/server.mjs"], {
+    cwd: panelDir,
+    env: {
+      ...process.env,
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      MQTT_BROKER: "mqtt://usuario:segredo@127.0.0.1:1",
+      RUIDO_NR15_DATA_DIR: mkdtempSync(join(tmpdir(), "ruido-nr15-test-")),
+    },
+  });
+  t.after(() => child.kill("SIGKILL"));
+  let output = "";
+  child.stdout.on("data", (d) => { output += d; });
+  child.stderr.on("data", (d) => { output += d; });
+  let health = null;
+  for (let i = 0; i < 150 && !health; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (res.ok) health = await res.json();
+    } catch { /* ainda subindo */ }
+    if (!health) await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(health, `painel respondeu em modo MQTT (saída: ${output})`);
+  assert.equal(health.modo, "mqtt");
+  assert.equal(health.broker_configurado, true);
+  // O processo NÃO encerra logo após o listen (regressão do process.exit).
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal(child.exitCode, null, "processo continua vivo");
+  const again = await fetch(`http://127.0.0.1:${port}/api/health`);
+  assert.equal(again.status, 200);
+  child.kill("SIGTERM");
+  await new Promise((r) => child.on("exit", r));
+  assert.doesNotMatch(output, /segredo|usuario/);
+});

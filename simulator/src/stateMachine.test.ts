@@ -46,6 +46,17 @@ describe("stateMachine", () => {
     expect(ctx.state).toBe("critico");
   });
 
+  it("sustain é por alvo: 9 s critico + 1 s alerta não sobe para nenhum", () => {
+    const ctx = createMachine();
+    run(ctx, 95, 9); // mirando critico
+    run(ctx, 87, 1); // troca o alvo para alerta: contagem recomeça
+    expect(ctx.state).toBe("normal");
+    run(ctx, 87, 8); // 9 s contínuos em alerta: ainda não
+    expect(ctx.state).toBe("normal");
+    run(ctx, 87, 1); // 10 s contínuos no mesmo alvo: sobe
+    expect(ctx.state).toBe("alerta");
+  });
+
   it("dose ≥ 100% trava em critico mesmo com o nível baixo", () => {
     const ctx = createMachine();
     step(ctx, 60, 100, true);

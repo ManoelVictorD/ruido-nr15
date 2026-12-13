@@ -13,7 +13,14 @@
  * ruido-nr15/comando — o painel não sabe a diferença para o ESP32 real.
  */
 import mqtt from "mqtt";
-import { Simulator, TOPICS, type CommandAction, type Scenario } from "./simulator.js";
+import {
+  isScenario,
+  maskBrokerUrl,
+  SCENARIOS,
+  Simulator,
+  TOPICS,
+  type CommandAction,
+} from "./simulator.js";
 
 const args = process.argv.slice(2);
 function arg(name: string, fallback: string): string {
@@ -21,7 +28,14 @@ function arg(name: string, fallback: string): string {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 }
 
-const scenario = (arg("--scenario", "escritorio") as Scenario) || "escritorio";
+const scenarioArg = arg("--scenario", "escritorio");
+if (!isScenario(scenarioArg)) {
+  console.error(
+    `ruido-nr15: cenário inválido "${scenarioArg}". Válidos: ${SCENARIOS.join(", ")}.`,
+  );
+  process.exit(2);
+}
+const scenario = scenarioArg;
 const broker = process.env.MQTT_BROKER ?? "";
 
 const sim = new Simulator({
@@ -39,13 +53,20 @@ let client: mqtt.MqttClient | null = null;
 if (broker) {
   client = mqtt.connect(broker);
   client.on("connect", () => {
-    console.log(`ruido-nr15: simulador conectado ao broker ${broker} (cenário ${scenario})`);
+    // Log só com host mascarado — a URL pode conter credencial (nunca logar).
+    console.log(`ruido-nr15: simulador conectado ao broker ${maskBrokerUrl(broker)} (cenário ${scenario})`);
     client!.subscribe(TOPICS.command);
   });
   client.on("message", (_topic, message) => {
     try {
+      if (message.length > 4096) throw new Error("payload grande demais");
       const parsed = JSON.parse(message.toString()) as { acao: CommandAction; valor?: string };
-      if (typeof parsed.acao !== "string") throw new Error("acao ausente");
+      if (!["silenciar", "resetar_dose", "cenario"].includes(parsed.acao)) {
+        throw new Error("ação fora da allowlist");
+      }
+      if (parsed.valor !== undefined && typeof parsed.valor !== "string") {
+        throw new Error("valor inválido");
+      }
       console.log(`comando recebido: ${parsed.acao} → ${sim.handleCommand(parsed.acao, parsed.valor)}`);
     } catch {
       console.log("comando inválido ignorado (JSON malformado ou ação ausente)");

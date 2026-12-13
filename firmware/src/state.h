@@ -19,7 +19,11 @@ inline constexpr float kHysteresisDb = 3.0f;
 
 struct Machine {
   NoiseState state = NoiseState::kNormal;
+  // Sustain por alvo: segundos contínuos mirando o MESMO estado-alvo.
+  // Trocar de alvo zera a contagem (9 s critico + 1 s alerta não sobe).
   uint32_t sustainSeconds = 0;
+  NoiseState sustainTarget = NoiseState::kNormal;
+  bool hasSustainTarget = false;
   bool doseLatched = false;
   // Buzzer silenciado até este instante (millis()). 0 = não silenciado.
   uint32_t silencedUntilMs = 0;

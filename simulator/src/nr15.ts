@@ -11,6 +11,13 @@
  *   115 → 7 min (a fórmula dá 7,5 min; a tabela arredonda para 7 — usamos 7,5
  *   no cálculo e exibimos o valor da tabela no relatório).
  * Acima de 115 dB(A) a exposição NÃO é permitida sem proteção adequada (NR-15).
+ * Para a DOSE acumulada, o nível é limitado (teto) ao último ponto da tabela
+ * (115 dB(A) → 7 min): um pico de 1 s acima de 115 gera um evento de pico e
+ * uma dose parcial pequena — nunca dose infinita travada em 100% pelo turno.
+ * Quem declara a não-conformidade é a flag de nível proibido
+ * (isProhibitedLevel), não uma dose infinita. Os níveis medidos pelo sensor
+ * são estimativas em dB SEM ponderação A (sem filtro A) — ver docs/calibracao.md;
+ * "dB(A)" neste arquivo refere-se aos limites normativos da NR-15.
  *
  * Dose: D(%) = 100 × Σ (Ci / Ti), onde Ci é o tempo real no nível i e Ti o
  * tempo máximo permitido naquele nível. Dose ≥ 100% = limite ultrapassado.
@@ -63,21 +70,26 @@ export function allowedTimeMinutes(levelDb: number): number {
  * Ex.: 240 min a 90 dB(A) = 100% (o limite exato da jornada).
  */
 export function doseForExposure(levelDb: number, minutes: number): number {
-  if (minutes <= 0) return 0;
-  const allowed = allowedTimeMinutes(levelDb);
-  if (allowed === 0) return Number.POSITIVE_INFINITY; // nível não permitido
-  if (!Number.isFinite(allowed)) return 0; // abaixo do limite: dose zero
+  if (minutes <= 0 || !Number.isFinite(levelDb)) return 0;
+  // Teto tabelado: acima de 115 dB(A) a dose acumula como se fosse 115
+  // (7 min) — finita e proporcional ao tempo. A proibição em si é sinalizada
+  // por isProhibitedLevel/evento de pico, não por dose infinita.
+  const allowed = allowedTimeMinutes(Math.min(levelDb, MAX_PERMITTED_DB));
+  if (!Number.isFinite(allowed) || allowed <= 0) return 0; // abaixo do limite
   return (minutes / allowed) * 100;
+}
+
+/** Nível acima do máximo permitido pela NR-15 (> 115 dB(A)): nunca conforme. */
+export function isProhibitedLevel(levelDb: number): boolean {
+  return Number.isFinite(levelDb) && levelDb > MAX_PERMITTED_DB;
 }
 
 /** Dose total (%) a partir de faixas de exposição {nível, minutos}. */
 export function totalDose(bands: Array<{ levelDb: number; minutes: number }>): number {
+  // Soma finita (dose com teto em 115 dB(A)); faixa proibida não vira
+  // infinito — a não-conformidade vem de isProhibitedLevel no relatório.
   let dose = 0;
-  for (const band of bands) {
-    const partial = doseForExposure(band.levelDb, band.minutes);
-    if (!Number.isFinite(partial)) return Number.POSITIVE_INFINITY;
-    dose += partial;
-  }
+  for (const band of bands) dose += doseForExposure(band.levelDb, band.minutes);
   return dose;
 }
 

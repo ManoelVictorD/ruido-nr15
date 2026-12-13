@@ -9,6 +9,10 @@
 #   docker compose up -d
 #   MQTT_BROKER=mqtt://localhost:1883 npm run sim -- --scenario fabrica   # simulator/
 #   MQTT_BROKER=mqtt://localhost:1883 npm run dev                          # panel/
+#
+# ATENÇÃO: este broker é só loopback (simulador/painel na mesma máquina).
+# O ESP32 real está na LAN e NÃO alcança este broker — para hardware, use
+# um broker na LAN com autenticação + ACL (+ TLS). Ver docs/architecture.md.
 services:
   mosquitto:
     image: eclipse-mosquitto:2.0.21@sha256:94f5a3d7deafa59fa3440d227ddad558f59d293c612138de841eec61bfa4d353

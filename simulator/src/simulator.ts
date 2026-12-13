@@ -5,12 +5,12 @@
  * do firmware → mesma máquina de estados → mesmos tópicos MQTT, mesmos
  * formatos. O painel não sabe a diferença entre o simulador e o ESP32 real.
  *
- * Cenários:
- *   escritorio  — escritório silencioso (~50–60 dB(A)): dose não acumula.
- *   fabrica     — chão de fábrica (85–92 dB(A) oscilando): dose cresce e o
+ * Cenários (níveis em dB estimados, sem ponderação A — como o sensor real):
+ *   escritorio  — escritório silencioso (~50–60 dB): dose não acumula.
+ *   fabrica     — chão de fábrica (85–92 dB oscilando): dose cresce e o
  *                 estado sobe para alerta/critico ao longo dos minutos.
- *   pico        — impactos (martelo/prensa, picos de 105–112 dB(A) sobre base
- *                 de 85 dB(A)): dose dispara rápido.
+ *   pico        — impactos (martelo/prensa, picos de 105–112 dB sobre base
+ *                 de 85 dB): dose dispara rápido.
  *   sensor-fault — sensor desconectado: estado `falha`, nunca falso "normal".
  *
  * A dose é acumulada por segundo (dt = 1 s): dose += (1/60) / T(L) × 100.
@@ -19,7 +19,8 @@
  * stdout (útil para demonstração e para os testes de pipeline).
  */
 import {
-  allowedTimeMinutes,
+  doseForExposure,
+  isProhibitedLevel,
   leq,
   minutesRemaining,
 } from "./nr15.js";
@@ -38,11 +39,33 @@ export type Scenario = "escritorio" | "fabrica" | "pico" | "sensor-fault";
 export const SCENARIOS: Scenario[] = ["escritorio", "fabrica", "pico", "sensor-fault"];
 
 export const SCENARIO_LABEL: Record<Scenario, string> = {
-  escritorio: "Escritório (50–60 dB(A))",
-  fabrica: "Chão de fábrica (85–92 dB(A))",
-  pico: "Impactos / prensa (picos 105–112 dB(A))",
+  escritorio: "Escritório (50–60 dB estimados)",
+  fabrica: "Chão de fábrica (85–92 dB estimados)",
+  pico: "Impactos / prensa (picos 105–112 dB estimados)",
   "sensor-fault": "Sensor desconectado (falha)",
 };
+
+/** Cenário válido? (allowlist — a CLI valida antes de construir o simulador). */
+export function isScenario(value: string): value is Scenario {
+  return (SCENARIOS as string[]).includes(value);
+}
+
+/** Tetos de memória em execução longa: só os itens mais recentes ficam. */
+export const MAX_EVENTS = 500;
+export const MAX_TELEMETRY_LOG = 1000;
+
+/**
+ * URL do broker mascarada para log: só protocolo + host + porta.
+ * Nunca devolve usuário/senha/caminho/query (credencial não vai para log).
+ */
+export function maskBrokerUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.protocol}//${u.hostname}${u.port ? `:${u.port}` : ""}`;
+  } catch {
+    return "(broker configurado)";
+  }
+}
 
 export interface Telemetry {
   db_a: number | null;
@@ -73,6 +96,8 @@ export type CommandAction = "silenciar" | "resetar_dose" | "cenario";
 
 export interface SimulatorOptions {
   scenario?: Scenario;
+  /** Nível forçado por tick (testes de pico > 115 dB e calibração). */
+  levelOverride?: (tick: number) => number | null;
   /** Intervalo entre leituras, em ms (padrão: 1000 — 1 leitura/s). */
   intervalMs?: number;
   publish?: PublishFn;
@@ -105,12 +130,16 @@ export class Simulator {
   private dosePct = 0;
   private energySeconds = 0; // Σ 10^(L/10) · dt (dt em segundos)
   private leqWindow: number[] = [];
+  private peakAbove115 = false;
   private lastState: NoiseState;
   readonly events: NoiseEvent[] = [];
   readonly telemetryLog: Telemetry[] = [];
   lastTelemetry: Telemetry | null = null;
 
   constructor(private opts: SimulatorOptions = {}) {
+    if (opts.scenario !== undefined && !isScenario(opts.scenario)) {
+      throw new Error(`cenário inválido: ${opts.scenario} (válidos: ${SCENARIOS.join(", ")})`);
+    }
     this.machine = createMachine();
     this.scenario = opts.scenario ?? "escritorio";
     this.lastState = this.machine.state;
@@ -136,6 +165,7 @@ export class Simulator {
   private emitEvent(tipo: string, detalhe: string): void {
     const ev: NoiseEvent = { tipo, detalhe, ts: new Date(this.nowMs()).toISOString() };
     this.events.push(ev);
+    if (this.events.length > MAX_EVENTS) this.events.splice(0, this.events.length - MAX_EVENTS);
     this.publish(TOPICS.events, ev);
   }
 
@@ -156,6 +186,7 @@ export class Simulator {
       this.dosePct = 0;
       this.energySeconds = 0;
       this.leqWindow = [];
+      this.peakAbove115 = false;
       resetDose(this.machine);
       this.emitEvent("comando", "dose acumulada zerada (novo turno)");
       return "dose zerada";
@@ -171,24 +202,34 @@ export class Simulator {
   readOnce(): Telemetry {
     this.tick++;
     const now = this.nowMs();
-    const level = scenarioLevel(this.scenario, this.tick);
+    const level = this.opts.levelOverride
+      ? this.opts.levelOverride(this.tick)
+      : scenarioLevel(this.scenario, this.tick);
     const sensorOk = level !== null;
     const db = sensorOk ? Math.round(level! * 10) / 10 : null;
 
-    // Acumula dose e energia (1 s por leitura).
+    // Acumula dose e energia (1 s por leitura). Dose com teto tabelado em
+    // 115 dB: pico acima disso gera evento `pico` (uma vez por excursão) e
+    // dose parcial proporcional — nunca trava a dose em 100% pelo turno.
     if (sensorOk) {
-      const allowed = allowedTimeMinutes(db!);
-      if (allowed === 0) {
-        this.dosePct = Number.POSITIVE_INFINITY;
-      } else if (Number.isFinite(allowed)) {
-        this.dosePct += (1 / 60 / allowed) * 100;
+      this.dosePct += doseForExposure(db!, 1 / 60);
+      if (isProhibitedLevel(db!)) {
+        if (!this.peakAbove115) {
+          this.peakAbove115 = true;
+          this.emitEvent(
+            "pico",
+            `pico acima de 115 dB (estimado, sem ponderação A): ${db} dB — exposição não permitida sem proteção (NR-15)`,
+          );
+        }
+      } else {
+        this.peakAbove115 = false;
       }
       this.energySeconds += 10 ** (db! / 10);
       this.leqWindow.push(db!);
       if (this.leqWindow.length > 60) this.leqWindow.shift();
     }
 
-    const dose = Number.isFinite(this.dosePct) ? Math.round(this.dosePct * 100) / 100 : 100;
+    const dose = Math.round(this.dosePct * 100) / 100;
     const nen =
       this.energySeconds > 0
         ? Math.round(10 * Math.log10(this.energySeconds / (480 * 60)) * 10) / 10
@@ -198,7 +239,7 @@ export class Simulator {
     if (state !== this.lastState) {
       this.emitEvent(
         "estado",
-        `estado ${this.lastState} → ${state} (${db === null ? "sem leitura" : `${db} dB(A)`}, dose ${dose}%)`,
+        `estado ${this.lastState} → ${state} (${db === null ? "sem leitura" : `${db} dB (est.)`}, dose ${dose}%)`,
       );
       this.lastState = state;
     }
@@ -222,6 +263,9 @@ export class Simulator {
     };
     this.lastTelemetry = telemetry;
     this.telemetryLog.push(telemetry);
+    if (this.telemetryLog.length > MAX_TELEMETRY_LOG) {
+      this.telemetryLog.splice(0, this.telemetryLog.length - MAX_TELEMETRY_LOG);
+    }
     this.publish(TOPICS.telemetry, telemetry, true);
     return telemetry;
   }

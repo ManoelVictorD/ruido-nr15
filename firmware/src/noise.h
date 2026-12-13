@@ -32,15 +32,18 @@ inline constexpr Nr15Point kNr15Table[] = {
 };
 inline constexpr size_t kNr15TableSize = sizeof(kNr15Table) / sizeof(kNr15Table[0]);
 
-// Tempo máximo de exposição diária (minutos) para um nível em dB(A).
+// Tempo máximo de exposição diária (minutos) para um nível (limites NR-15 em dB(A)).
 // Retorna +INF abaixo de 85 dB(A) e 0 acima de 115 dB(A).
 float allowedTimeMinutes(float levelDb);
 
-// Dose parcial (%) de `minutes` minutos a um nível constante.
-// Retorna +INF para nível não permitido.
+// Dose parcial (%) de `minutes` minutos a um nível constante, com teto
+// tabelado em 115 dB (acima disso acumula como 115): sempre finita.
 float doseForExposure(float levelDb, float minutes);
 
-// Dose total (%) de faixas {nível, minutos}. +INF se alguma faixa for proibida.
+// Nível acima do máximo permitido pela NR-15 (> 115 dB): nunca conforme.
+bool isProhibitedLevel(float levelDb);
+
+// Dose total (%) de faixas {nível, minutos} (finita, teto em 115 dB).
 float totalDose(const float* levelsDb, const float* minutes, size_t count);
 
 // Nível equivalente (Leq) de uma série de níveis instantâneos (média energética).
@@ -54,7 +57,8 @@ float nen(const float* levelsDb, const float* minutes, size_t count);
 // Retorna -1 quando não há limite prático; 0 quando a dose já estourou.
 float minutesRemaining(float levelDb, float dosePct);
 
-// Converte Vrms (V) do microfone em dB(A) estimado.
+// Converte Vrms (V) do microfone em nível estimado em dB, SEM ponderação A
+// (o MAX9814 não tem filtro A — o valor não promete dB(A); ver calibracao.md).
 // offsetDb é a calibração da instalação (ver docs/calibracao.md).
 // Retorna -1 quando rms <= 0 (sem sinal).
 float dbFromRms(float rmsVolts, float offsetDb);

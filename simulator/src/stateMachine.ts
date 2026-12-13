@@ -20,8 +20,10 @@ export type NoiseState = "normal" | "atencao" | "alerta" | "critico" | "falha";
 
 export interface MachineContext {
   state: NoiseState;
-  /** Segundos contínuos no nível atual (para o sustain de 10 s). */
+  /** Segundos contínuos mirando o MESMO estado-alvo (sustain de 10 s). */
   sustainSeconds: number;
+  /** Estado-alvo do sustain em andamento; trocar de alvo zera a contagem. */
+  sustainTarget: NoiseState | null;
   /** Crítico travado por dose ≥ 100% (só sai com reset). */
   doseLatched: boolean;
   /** Buzzer silenciado até este instante (ms). */
@@ -32,7 +34,7 @@ export const SUSTAIN_SECONDS = 10;
 export const HYSTERESIS_DB = 3;
 
 export function createMachine(): MachineContext {
-  return { state: "normal", sustainSeconds: 0, doseLatched: false, silencedUntilMs: 0 };
+  return { state: "normal", sustainSeconds: 0, sustainTarget: null, doseLatched: false, silencedUntilMs: 0 };
 }
 
 /** Nível que dispara cada estado (antes da histerese). */
@@ -65,12 +67,14 @@ export function step(
   if (!sensorOk) {
     ctx.state = "falha";
     ctx.sustainSeconds = 0;
+    ctx.sustainTarget = null;
     return ctx.state;
   }
   if (ctx.state === "falha") {
     // Sensor voltou: recomeça do normal (a dose acumulada não se perde).
     ctx.state = "normal";
     ctx.sustainSeconds = 0;
+    ctx.sustainTarget = null;
   }
   if (ctx.doseLatched) {
     ctx.state = "critico";
@@ -84,11 +88,18 @@ export function step(
 
   const target = targetState(levelDb, dosePct);
   if (RANK[target] > RANK[ctx.state]) {
-    // Subida: exige sustain.
-    ctx.sustainSeconds += 1;
+    // Subida: exige sustain contínuo mirando o MESMO alvo. Misturar alvos
+    // (ex.: 9 s em critico + 1 s em alerta) não conta como sustain de nenhum.
+    if (ctx.sustainTarget !== target) {
+      ctx.sustainTarget = target;
+      ctx.sustainSeconds = 1;
+    } else {
+      ctx.sustainSeconds += 1;
+    }
     if (ctx.sustainSeconds >= SUSTAIN_SECONDS) {
       ctx.state = target;
       ctx.sustainSeconds = 0;
+      ctx.sustainTarget = null;
     }
     return ctx.state;
   }
@@ -100,13 +111,13 @@ export function step(
       : ACTION_LEVEL_DB - HYSTERESIS_DB;
     if (levelDb < exitLevel) {
       ctx.state = target;
-      ctx.sustainSeconds = 0;
-    } else {
-      ctx.sustainSeconds = 0;
     }
+    ctx.sustainSeconds = 0;
+    ctx.sustainTarget = null;
     return ctx.state;
   }
   ctx.sustainSeconds = 0;
+  ctx.sustainTarget = null;
   return ctx.state;
 }
 
@@ -124,4 +135,5 @@ export function resetDose(ctx: MachineContext): void {
   ctx.doseLatched = false;
   if (ctx.state === "critico") ctx.state = "alerta";
   ctx.sustainSeconds = 0;
+  ctx.sustainTarget = null;
 }

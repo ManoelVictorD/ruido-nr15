@@ -29,11 +29,12 @@ habilitado. A ressalva está no painel, no relatório e em `docs/nr15.md`.
 
 ## O que o projeto faz
 
-- **Firmware ESP32** (PlatformIO, C++): amostra o MAX9814, calcula dB(A),
-  dose (NR-15, Anexo 1), Leq e NEN (NHO-01), máquina de estados com
-  buzzer + LED locais (a decisão de alerta é local — funciona sem rede),
-  publica telemetria por MQTT.
-- **Painel web** (Fastify + React): dose em tempo real, medidor de dB(A),
+- **Firmware ESP32** (PlatformIO, C++): amostra o MAX9814, calcula o nível
+  estimado em dB (**sem ponderação A** — o sensor não tem filtro A; a UI
+  rotula "dB (est.)"), dose (NR-15, Anexo 1), Leq e NEN (NHO-01), máquina
+  de estados com buzzer + LED locais (a decisão de alerta é local —
+  funciona sem rede), publica telemetria por MQTT.
+- **Painel web** (Fastify + React): dose em tempo real, medidor de nível,
   histórico, eventos, cenários do simulador, comandos (silenciar buzzer,
   zerar dose) e **relatório NR-15** (HTML, CSV, JSON). Abre com o modo
   demonstração embutido — funciona no navegador sem broker e sem hardware.
@@ -41,8 +42,10 @@ habilitado. A ressalva está no painel, no relatório e em `docs/nr15.md`.
   chão de fábrica, impactos/prensa, sensor desconectado) que publica nos
   **mesmos tópicos MQTT e formatos do firmware** — o painel não sabe a
   diferença entre o simulador e o ESP32 real.
-- **Broker MQTT local** (Mosquitto, Docker): sem nuvem, sem conta. O broker
-  escuta só em `127.0.0.1` por padrão.
+- **Broker MQTT local** (Mosquitto, Docker): sem nuvem, sem conta. No modo
+  simulador/painel o broker escuta só em `127.0.0.1`; no modo hardware ele
+  escuta na LAN com autenticação + ACL (+ TLS opcional) — são dois modos
+  distintos, ver `docs/architecture.md`.
 - **Relatório NR-15**: exposição por faixa de nível, Leq, NEN, dose total,
   tabela de limites do Anexo 1 e a ressalva de medição não certificada.
 
@@ -77,11 +80,17 @@ MQTT_BROKER=mqtt://localhost:1883 npm run dev
 
 1. Monte conforme `docs/fiacao.md` e `docs/bom.md`.
 2. Copie `firmware/src/secrets.h.example` para `firmware/src/secrets.h` e
-   preencha o Wi-Fi e o broker — **nunca commite o `secrets.h`**.
+   preencha Wi-Fi, broker e a credencial MQTT do firmware — **nunca
+   commite o `secrets.h`**.
 3. `cd firmware && pio run -t upload` (e `pio device monitor` para ver os logs).
 4. Calibre o offset conforme `docs/calibracao.md`.
-5. Suba o broker (`docker compose up -d`) e o painel com `MQTT_BROKER`
-   apontando para ele.
+5. Suba um broker **alcançável pelo ESP32 na LAN, com autenticação + ACL**
+   (o Mosquitto loopback do `docker compose` é só para simulador/painel na
+   mesma máquina — o ESP32 não o alcança; passo a passo em
+   `docs/architecture.md`, "Dois modos de broker") e o painel com
+   `MQTT_BROKER` apontando para ele (credencial na URL, ex.:
+   `mqtts://painel:SENHA@192.168.0.100:8883` — a URL nunca aparece no
+   health nem em log).
 
 ## A matemática (NR-15, Anexo 1 + NHO-01)
 
@@ -96,11 +105,12 @@ MQTT_BROKER=mqtt://localhost:1883 npm run dev
 
 ## Máquina de estados
 
-`normal` → `atencao` (80–84,9 dB(A)) → `alerta` (85–89,9 dB(A)) →
-`critico` (≥ 90 dB(A) sustentado ou dose ≥ 100%). `falha` quando o sensor
-sai da faixa — nunca falso "normal". Subida exige 10 s sustentados;
-descida tem histerese de 3 dB; `critico` por dose é travado até
-`resetar_dose`. A mesma máquina existe em C++ (`firmware/src/state.*`) e
+`normal` → `atencao` (80–84,9 dB) → `alerta` (85–89,9 dB) →
+`critico` (≥ 90 dB sustentado ou dose ≥ 100%). `falha` quando o sensor
+sai da faixa — nunca falso "normal". Subida exige 10 s sustentados
+mirando o mesmo estado-alvo; descida tem histerese de 3 dB; `critico` por
+dose é travado até `resetar_dose`. Acima de 115 dB: evento de pico, dose
+com teto tabelado e relatório **não conforme** (nunca "conforme"). A mesma máquina existe em C++ (`firmware/src/state.*`) e
 em TypeScript (`simulator/src/stateMachine.ts`).
 
 ## Stack
@@ -117,8 +127,8 @@ em TypeScript (`simulator/src/stateMachine.ts`).
 ## Testes
 
 ```bash
-cd simulator && npm test        # 49 testes Vitest (NR-15, máquina de estados, simulador)
-cd ../panel && npm test          # 11 testes do servidor (Node test runner)
+cd simulator && npm test        # testes Vitest (NR-15, máquina de estados, simulador)
+cd ../panel && npm test          # testes do servidor (Node test runner)
 cd ../firmware && pio test -e native   # testes Unity (mesma matemática, em C++)
 ```
 
@@ -133,11 +143,18 @@ O CI roda tudo isso + Gitleaks (histórico completo) + `npm audit
 - Painel só em `127.0.0.1` por padrão; headers de segurança em toda
   resposta (CSP restritiva, `frame-ancestors 'none'` por header);
   `bodyLimit` 1 MB, timeout 30 s; erros genéricos sem stack trace.
+- Comando (`POST /api/command`) só de loopback ou com `PANEL_TOKEN`
+  (header `x-panel-token`), com rate-limit e checagem de Origin. No
+  Docker o painel escuta em `0.0.0.0` dentro do contêiner: configure
+  `PANEL_TOKEN` para comandar fora do loopback. `/api/health` e logs
+  nunca expõem a URL do broker (pode conter credencial).
 - Toda entrada validada (comandos e cenários em allowlist; telemetria
   MQTT validada por tipo/faixa — estado fora da allowlist é descartado;
   relatório HTML com escape).
-- Broker Mosquitto só em loopback; expor na rede exige autenticação
-  (ver `mosquitto/mosquitto.conf` e `THREAT-MODEL.md`).
+- Broker Mosquitto em loopback no modo simulador; na LAN (hardware) exige
+  autenticação + ACL por tópico, com TLS opcional no firmware e parser de
+  comando estrito (ver `mosquitto/acl.example`, `docs/architecture.md` e
+  `THREAT-MODEL.md`).
 - Ver `SECURITY.md` (como reportar vulnerabilidade) e `THREAT-MODEL.md`
   (ameaças, controles e o mapa OWASP Top 10:2025).
 - **Canary token (A49):** tripwire de detecção — https://canarytokens.com/articles/stuff/boto8ga398bpfeetkflvp5dvk/payments.js — se alguém acessar essa URL, um alerta vai para o e-mail de monitoramento do mantenedor.
@@ -186,7 +203,7 @@ risco ficariam indistinguíveis; não é cor de marca.
 
 - [ ] Alerta no WhatsApp (cenário crítico / dose ≥ 100%)
 - [ ] Persistência da dose em flash (sobrevive a reinício do ESP32)
-- [ ] Autenticação no Mosquitto + ACL por tópico (para expor na rede)
+- [x] Autenticação no Mosquitto + ACL por tópico e TLS opcional no firmware (modo hardware na LAN)
 - [ ] Avaliação de ruído de impacto (Anexo 2) no relatório
 - [ ] Multi-setor (um ESP32 por setor, dose por trabalhador/turno)
 

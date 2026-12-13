@@ -2,7 +2,7 @@
 //
 // O MAX9814 tem saída analógica com AGC e bias DC. A leitura correta é:
 // amostrar N vezes, subtrair a média (o bias), calcular o RMS do sinal AC e
-// converter para dB(A) com o offset de calibração (ver docs/calibracao.md).
+// converter para dB estimado (sem ponderação A) com o offset de calibração (ver docs/calibracao.md).
 //
 // Fail-safe: ADC travado em 0 ou 4095, ou RMS zero sustentado, = sensor com
 // defeito → o estado vai para `falha`, nunca para falso "normal".

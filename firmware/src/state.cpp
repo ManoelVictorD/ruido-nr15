@@ -53,12 +53,14 @@ NoiseState step(Machine& ctx, float levelDb, float dosePct, bool sensorOk) {
   if (!sensorOk) {
     ctx.state = NoiseState::kFalha;
     ctx.sustainSeconds = 0;
+    ctx.hasSustainTarget = false;
     return ctx.state;
   }
   if (ctx.state == NoiseState::kFalha) {
     // Sensor voltou: recomeça do normal (a dose acumulada não se perde).
     ctx.state = NoiseState::kNormal;
     ctx.sustainSeconds = 0;
+    ctx.hasSustainTarget = false;
   }
   if (ctx.doseLatched) {
     ctx.state = NoiseState::kCritico;
@@ -72,10 +74,17 @@ NoiseState step(Machine& ctx, float levelDb, float dosePct, bool sensorOk) {
 
   const NoiseState target = targetState(levelDb, dosePct);
   if (rank(target) > rank(ctx.state)) {
-    ctx.sustainSeconds += 1;
+    if (!ctx.hasSustainTarget || ctx.sustainTarget != target) {
+      ctx.sustainTarget = target;
+      ctx.hasSustainTarget = true;
+      ctx.sustainSeconds = 1;
+    } else {
+      ctx.sustainSeconds += 1;
+    }
     if (ctx.sustainSeconds >= kSustainSeconds) {
       ctx.state = target;
       ctx.sustainSeconds = 0;
+      ctx.hasSustainTarget = false;
     }
     return ctx.state;
   }
@@ -92,15 +101,13 @@ NoiseState step(Machine& ctx, float levelDb, float dosePct, bool sensorOk) {
         exitLevel = kActionLevelDb - kHysteresisDb;
         break;
     }
-    if (levelDb < exitLevel) {
-      ctx.state = target;
-      ctx.sustainSeconds = 0;
-    } else {
-      ctx.sustainSeconds = 0;
-    }
+    if (levelDb < exitLevel) ctx.state = target;
+    ctx.sustainSeconds = 0;
+    ctx.hasSustainTarget = false;
     return ctx.state;
   }
   ctx.sustainSeconds = 0;
+  ctx.hasSustainTarget = false;
   return ctx.state;
 }
 
@@ -116,6 +123,7 @@ void resetDose(Machine& ctx) {
   ctx.doseLatched = false;
   if (ctx.state == NoiseState::kCritico) ctx.state = NoiseState::kAlerta;
   ctx.sustainSeconds = 0;
+  ctx.hasSustainTarget = false;
 }
 
 }  // namespace ruidonr15

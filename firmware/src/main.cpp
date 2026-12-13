@@ -14,7 +14,17 @@
 //   nunca falso "normal".
 // - Wi-Fi via secrets.h (gerado a partir de .env, nunca commitado).
 // - O comando `resetar_dose` só zera a dose acumulada (novo turno); nunca
-//   apaga o histórico de eventos do painel.
+//   apaga o histórico de eventos do painel. O comando MQTT é analisado por
+//   um parser JSON ESTRITO (command.cpp): "resetar_dose" dentro de outro
+//   campo não executa nada.
+// - Broker: o ESP32 está na LAN, então o broker precisa escutar na LAN —
+//   e aí ele EXIGE autenticação (usuário/senha + ACL) e, de preferência,
+//   TLS (porta 8883). Configure MQTT_USERNAME/MQTT_PASSWORD/MQTT_USE_TLS/
+//   MQTT_CA_CERT no secrets.h. O Mosquitto loopback do docker-compose é só
+//   para simulador/painel na mesma máquina — ele NÃO alcança o ESP32.
+//   Ver docs/architecture.md (dois modos de broker).
+// - O nível medido é dB estimado SEM ponderação A (MAX9814 sem filtro A);
+//   o campo `db_a` da telemetria mantém o nome por compatibilidade.
 //
 // Pinos (ver docs/fiacao.md):
 //   MAX9814 OUT -> GPIO 34 (ADC) | Buzzer -> GPIO 25 | LED -> GPIO 2
@@ -23,7 +33,9 @@
 #include <PubSubClient.h>
 #include <WiFi.h>
 #include <WiFiClient.h>
+#include <WiFiClientSecure.h>
 
+#include "command.h"
 #include "noise.h"
 #include "sensors.h"
 #include "state.h"
@@ -38,6 +50,23 @@
 #define WIFI_PASSWORD ""
 #define MQTT_BROKER "192.168.0.100"
 #define MQTT_PORT 1883
+#define MQTT_USERNAME ""
+#define MQTT_PASSWORD ""
+#define MQTT_USE_TLS 0
+#define MQTT_CA_CERT ""
+#endif
+// secrets.h antigos (sem os campos novos) continuam compilando.
+#ifndef MQTT_USERNAME
+#define MQTT_USERNAME ""
+#endif
+#ifndef MQTT_PASSWORD
+#define MQTT_PASSWORD ""
+#endif
+#ifndef MQTT_USE_TLS
+#define MQTT_USE_TLS 0
+#endif
+#ifndef MQTT_CA_CERT
+#define MQTT_CA_CERT ""
 #endif
 
 using namespace ruidonr15;
@@ -61,8 +90,13 @@ static constexpr const char* kMqttTopicTelemetry = "ruido-nr15/telemetria";
 static constexpr const char* kMqttTopicEvents = "ruido-nr15/eventos";
 static constexpr const char* kMqttTopicCommand = "ruido-nr15/comando";
 
+#if MQTT_USE_TLS
+static WiFiClientSecure wifiClient;
+#else
 static WiFiClient wifiClient;
+#endif
 static PubSubClient mqtt(wifiClient);
+static bool tlsConfigured = true;  // false = TLS pedido sem CA: não conecta
 static Machine machine;
 static float dosePct = 0.0f;
 static double energySeconds = 0.0;  // Σ 10^(L/10) · dt (dt em segundos)
@@ -74,6 +108,7 @@ static unsigned long lastBuzzerToggleMs = 0;
 static unsigned long lastSecondMs = 0;
 static bool buzzerLevel = false;
 static bool lastButtonState = HIGH;
+static bool peakAbove115 = false;
 
 static void publishEvent(const char* tipo, const String& detalhe) {
   if (!mqtt.connected()) return;
@@ -84,19 +119,19 @@ static void publishEvent(const char* tipo, const String& detalhe) {
 }
 
 static void onMqttCommand(char* topic, byte* payload, unsigned int length) {
-  // Payload limitado: comando JSON curto. Maior que o buffer = ignorado.
-  if (length >= 128) return;
-  char buf[128];
-  memcpy(buf, payload, length);
-  buf[length] = '\0';
-  const String msg(buf);
-  if (msg.indexOf("\"silenciar\"") >= 0) {
+  (void)topic;
+  // Parser estrito (command.cpp): JSON plano, chaves/ações em allowlist.
+  // "resetar_dose" como substring em outro campo NÃO executa nada.
+  Command cmd;
+  if (!parseCommand(reinterpret_cast<const char*>(payload), length, cmd)) return;
+  if (cmd.action == CommandAction::kSilenciar) {
     silence(machine, millis());
     publishEvent("comando", "buzzer silenciado por 5 min (painel)");
-  } else if (msg.indexOf("\"resetar_dose\"") >= 0) {
+  } else if (cmd.action == CommandAction::kResetarDose) {
     dosePct = 0.0f;
     energySeconds = 0.0;
     leqCount = 0;
+    peakAbove115 = false;
     resetDose(machine);
     publishEvent("comando", "dose acumulada zerada (novo turno)");
   }
@@ -114,6 +149,16 @@ static void setupWifi() {
 }
 
 static void setupMqtt() {
+#if MQTT_USE_TLS
+  if (strlen(MQTT_CA_CERT) > 0) {
+    wifiClient.setCACert(MQTT_CA_CERT);
+  } else {
+    // TLS sem CA não é TLS de verdade: falha fechado (não conecta) em vez
+    // de setInsecure silencioso. Preencha MQTT_CA_CERT no secrets.h.
+    tlsConfigured = false;
+    Serial.println("ruido-nr15: MQTT_USE_TLS=1 sem MQTT_CA_CERT — MQTT desativado");
+  }
+#endif
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
   mqtt.setCallback(onMqttCommand);
   // Buffer suficiente para telemetria + eventos (padrão 256 é curto).
@@ -121,14 +166,21 @@ static void setupMqtt() {
 }
 
 static void ensureMqtt() {
+  if (!tlsConfigured) return;
   if (WiFi.status() != WL_CONNECTED) return;
   if (mqtt.connected()) return;
-  if (mqtt.connect("ruido-nr15-esp32")) {
+  // Credencial quando configurada (broker na LAN exige autenticação);
+  // sem usuário, conecta anônimo (só aceitável em broker loopback de teste).
+  const bool ok = strlen(MQTT_USERNAME) > 0
+                      ? mqtt.connect("ruido-nr15-esp32", MQTT_USERNAME, MQTT_PASSWORD)
+                      : mqtt.connect("ruido-nr15-esp32");
+  if (ok) {
     mqtt.subscribe(kMqttTopicCommand);
   }
 }
 
-// Uma janela de amostragem do microfone → dB(A) estimado (ou -1 sem sinal).
+// Uma janela de amostragem do microfone → dB estimado, sem ponderação A
+// (ou -1 sem sinal). O rótulo não promete dB(A): não há filtro A.
 static float readWindowDb(bool& sensorOk) {
   static uint16_t samples[kSamplesPerWindow];
   for (size_t i = 0; i < kSamplesPerWindow; i++) {
@@ -180,19 +232,29 @@ void loop() {
   const float levelDb =
       validWindows > 0 ? 10.0f * log10f(windowSumDb / validWindows) : -1.0f;
 
-  // Acumula dose e energia (1 s por ciclo).
+  // Acumula dose e energia (1 s por ciclo). Dose com teto tabelado em
+  // 115 dB + evento de pico por excursão: 1 s acima de 115 não trava a
+  // dose em 100% pelo turno (a proibição é sinalizada, não vira infinito).
   if (sensorOk && levelDb >= 0.0f) {
-    const float allowed = allowedTimeMinutes(levelDb);
-    if (allowed == 0.0f) {
-      dosePct = INFINITY;
-    } else if (isfinite(allowed)) {
-      dosePct += (1.0f / 60.0f / allowed) * 100.0f;
+    dosePct += doseForExposure(levelDb, 1.0f / 60.0f);
+    if (isProhibitedLevel(levelDb)) {
+      if (!peakAbove115) {
+        peakAbove115 = true;
+        char detail[128];
+        snprintf(detail, sizeof(detail),
+                 "pico acima de 115 dB (estimado, sem ponderacao A): %.1f dB - "
+                 "exposicao nao permitida sem protecao (NR-15)",
+                 levelDb);
+        publishEvent("pico", String(detail));
+      }
+    } else {
+      peakAbove115 = false;
     }
     energySeconds += pow(10.0, levelDb / 10.0);
     leqWindow[leqCount % 60] = levelDb;
     if (leqCount < 60) leqCount++;
   }
-  const float doseShown = isfinite(dosePct) ? dosePct : 100.0f;
+  const float doseShown = dosePct;
   const float nenValue = energySeconds > 0.0
                              ? 10.0f * log10f(static_cast<float>(energySeconds / (480.0 * 60.0)))
                              : -1.0f;
@@ -202,7 +264,7 @@ void loop() {
                                 doseShown, sensorOk);
   if (state != lastState) {
     char detail[128];
-    snprintf(detail, sizeof(detail), "estado %s -> %s (%.1f dB(A), dose %.1f%%)",
+    snprintf(detail, sizeof(detail), "estado %s -> %s (%.1f dB (est.), dose %.1f%%)",
              stateName(lastState), stateName(state),
              levelDb >= 0.0f ? levelDb : 0.0f, doseShown);
     publishEvent("estado", String(detail));

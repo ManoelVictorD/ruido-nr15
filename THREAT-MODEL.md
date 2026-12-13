@@ -22,8 +22,8 @@
 
 | Ator | Vetor | Controle |
 |---|---|---|
-| Atacante na rede local | Publica telemetria falsa no MQTT; envia `resetar_dose` para apagar a dose do turno | Broker só em `127.0.0.1` (loopback) por padrão; expor exige autenticação + ACL (documentado no `mosquitto/mosquitto.conf`); telemetria validada por tipo/faixa no painel (estado fora da allowlist é descartado) |
-| Atacante na rede local | Acessa o painel sem autenticação e zera a dose / muda o cenário | Painel só em `127.0.0.1` por padrão; expor exige reverse proxy com autenticação (sem auth embutida por decisão — painel local, como o gas-seguro) |
+| Atacante na rede local | Publica telemetria falsa no MQTT; envia `resetar_dose` para apagar a dose do turno | Dois modos de broker: loopback anônimo só para simulador/painel na mesma máquina; na LAN (hardware) autenticação + ACL por tópico (`mosquitto/acl.example`) + TLS opcional no firmware; comando MQTT com parser JSON estrito no firmware (substring em outro campo não executa); telemetria validada/sanitizada no painel (allowlist de campos/cenário, teto de payload) |
+| Atacante na rede local | Acessa o painel e zera a dose / muda o cenário | Painel só em `127.0.0.1` por padrão; `POST /api/command` só de loopback ou com `PANEL_TOKEN` (header `x-panel-token`, comparação em tempo constante), com rate-limit e checagem de Origin anti-CSRF; no Docker configure `PANEL_TOKEN` |
 | Atacante remoto (internet) | Explora o painel ou o broker expostos | Nenhum dos dois é exposto por padrão (loopback); sem porta pública, não há superfície remota |
 | Desenvolvedor/contribuidor | Commita segredo por engano; dependência vulnerável/maliciosa; workflow comprometido | Gitleaks bloqueante (histórico completo) + secret scanning + push protection; `npm audit --audit-level=high` bloqueante; checagem A36 (versões comprometidas conhecidas) no CI; Dependabot alerts + security updates; actions.lock + verificação no CI (A34); Actions por tag semântica completa + lockfile (A17/A34); imagens Docker por digest `@sha256:` |
 | Atacante com acesso físico | Lê o `secrets.h` do ESP32; desliga o sensor | Acesso físico ao ESP32 não é mitigado em software (fora do escopo — o ESP32 fica no setor monitorado); o fail-safe cobre o sensor desconectado (estado `falha`, nunca falso "normal") |
@@ -41,9 +41,9 @@
 | A6 HTTPS em tudo | ✅ PASSA | Nenhuma URL `http://` fora `localhost`/`127.0.0.1` (verificado por grep) |
 | A7 Security headers | ✅ PASSA | Headers em toda resposta do Fastify (CSP restritiva sem `unsafe-inline`, `frame-ancestors 'none'` **por header**, nosniff, `X-Frame-Options: DENY`, Referrer-Policy, Permissions-Policy, COOP); teste de headers no `server.test.mjs` |
 | A8 Erro sem vazar informação | ✅ PASSA | Error handler genérico; teste de 404 sem stack trace |
-| A9 Validação de entrada | ✅ PASSA | Comandos/cenários em allowlist; telemetria MQTT validada (tipo, faixa, estado em allowlist); payload MQTT do firmware limitado a 128 bytes; testes de rejeição |
+| A9 Validação de entrada | ✅ PASSA | Comandos/cenários em allowlist; telemetria/eventos MQTT sanitizados por allowlist de campos com teto de payload (4 KB) e rate-limit de eventos; parser de comando do firmware estrito (JSON plano, sem substring); testes de rejeição |
 | A10 Resiliência a dado ruim | ✅ PASSA | Telemetria/evento malformado descartado sem quebrar; testes cobrem JSON quebrado, estado inválido, valores fora de faixa |
-| A11 Logs sem dados sensíveis | ✅ PASSA | Mosquitto só loga erro/aviso; painel sem log de credencial; nenhum `console.log` de dado |
+| A11 Logs sem dados sensíveis | ✅ PASSA | Mosquitto só loga erro/aviso; `/api/health` e logs do painel/simulador nunca expõem a URL do broker (só host mascarado — a URL pode conter credencial); teste automatizado |
 | A12 CI verde no main | ✅ PASSA | Verificado pós-publicação (run do CI no HEAD) |
 | A13 README + SECURITY.md | ✅ PASSA | Ambos na raiz; SECURITY.md com canal de reporte |
 | A14 Dependências atualizadas, nada EOL | ✅ PASSA | Node 24, React 19, Vite 6, Fastify 5, PlatformIO com `espressif32@6.10.0` fixado |
@@ -80,23 +80,25 @@
 
 | Categoria | Achado / cobertura |
 |---|---|
-| A01 Broken Access Control | Painel local (loopback) por desenho; sem auth embutida — expor exige reverse proxy com auth (documentado). Nenhum recurso de outro usuário existe (sem multiusuário). |
+| A01 Broken Access Control | Leitura local (loopback) por desenho; comando só de loopback ou com `PANEL_TOKEN`, rate-limit e Origin anti-CSRF. Nenhum recurso de outro usuário existe (sem multiusuário). |
 | A02 Security Misconfiguration | Headers (A7), broker loopback, sem segredo em config, CI com verificações. |
 | A03 Software Supply Chain Failures | Lockfiles, `npm audit`, Trivy, Dependabot, actions.lock, imagens por digest (A2/A16/A17/A34/A36). |
-| A04 Cryptographic Failures | Sem dado sensível armazenado; sem senha no sistema; TLS N/A (loopback local). |
-| A05 Injection | Sem SQL; XSS mitigado (React escapa; relatório HTML com `escapeHtml` + estado em allowlist); comando MQTT do firmware com buffer limitado. |
+| A04 Cryptographic Failures | Sem dado sensível armazenado; credenciais MQTT só em `secrets.h`/ambiente; TLS opcional no firmware (com validação por CA — sem CA, não conecta) para o broker na LAN; loopback dispensa TLS. |
+| A05 Injection | Sem SQL; XSS mitigado (React escapa; relatório HTML com `escapeHtml` + estado em allowlist); comando MQTT do firmware com parser JSON estrito (allowlist de chaves/ações, sem substring). |
 | A06 Insecure Design | Fail-safe por desenho (sensor ruim = `falha`, nunca falso "normal"); decisão de alerta local (não depende da rede). |
-| A07 Authentication Failures | N/A — sem login (painel local). Expor exige auth no proxy (documentado). |
+| A07 Authentication Failures | Sem login de usuário; comando do painel protegido por loopback/`PANEL_TOKEN`; broker na LAN com usuário/senha + ACL. |
 | A08 Software or Data Integrity Failures | SBOM (A25), lockfiles, actions.lock, CI bloqueante. |
 | A09 Security Logging and Alerting Failures | Eventos append-only com cap (A6 adaptado — sem dado pessoal); logs sem segredo (A11). |
 | A10 Mishandling of Exceptional Conditions | **Falha fechada**: telemetria inválida é descartada (não aceita); erro em validação resulta em 400, nunca em liberação; sensor ruim = `falha`, nunca "normal". |
 
 ### OWASP API Security Top 10:2023 (API do painel)
 
-BOLA/IDOR: N/A (sem recurso por usuário). Autenticação: N/A (loopback).
-Rate limiting: o painel é local e mono-usuário por desenho; sem endpoint
-público. Validação de entrada (BOLA de massa): comandos em allowlist, body
-limitado a 1 MB. SSRF: o painel não busca URL fornecida pelo usuário.
+BOLA/IDOR: N/A (sem recurso por usuário). Autenticação do comando:
+loopback ou `PANEL_TOKEN`. Rate limiting: comando limitado por IP
+(429 + Retry-After) e eventos MQTT limitados por minuto. Validação de
+entrada: comandos/telemetria/eventos em allowlist, body limitado a 1 MB,
+payload MQTT a 4 KB. `/api/health` não expõe a URL/credencial do broker.
+SSRF: o painel não busca URL fornecida pelo usuário.
 
 ## 5. Teste adversário (A21) — vetores tentados antes da publicação
 
@@ -110,11 +112,11 @@ e contra o servidor com telemetria injetada:
 | 3 | JSON malformado no tópico de telemetria/eventos | **Bloqueado** — descartado, painel continua (A10) |
 | 4 | Comando `acao: "apagar_tudo"` / cenário `"lua"` | **Bloqueado** — 400 com erro genérico |
 | 5 | Relatório com `format=pdf` | **Bloqueado** — 400 |
-| 6 | Payload MQTT > 128 bytes no firmware | **Bloqueado** — comando ignorado (buffer limitado) |
+| 6 | Payload MQTT de comando malformado/fora do formato no firmware | **Bloqueado** — parser estrito recusa (teto de 256 bytes, allowlist de chaves/ações) |
 | 7 | Rota `/api/nao-existe` | 404 genérico, sem stack trace |
 | 8 | Headers de segurança ausentes | **Nenhum** — CSP, nosniff, X-Frame-Options, Referrer-Policy e Permissions-Policy presentes em toda resposta (teste automatizado) |
-| 9 | `resetar_dose` via MQTT sem autenticação no broker | **Possível em loopback** — aceito por desenho (broker local sem auth, só loopback). Mitigação: nunca expor o broker sem autenticação + ACL (documentado). Vetor remoto: nenhum (sem porta pública) |
-| 10 | Falsificação de leitura (telemetria falsa no broker) | **Possível em loopback** — mesma mitigação do item 9. O painel valida formato, mas não autentica a origem (o MQTT local não tem auth por desenho) |
+| 9 | `resetar_dose` via MQTT sem autenticação no broker | **Possível só em loopback** (modo simulador, aceito por desenho). No modo hardware/LAN o broker exige usuário/senha + ACL (firmware não publica comando) e o parser do firmware é estrito — `"resetar_dose"` dentro de outro campo não executa. Vetor remoto: nenhum (sem porta pública) |
+| 10 | Falsificação de leitura (telemetria falsa no broker) | **Possível só em loopback** — no modo LAN, ACL limita quem publica telemetria (firmware/simulador). O painel valida/sanitiza formato, teto e rate-limit de eventos em qualquer modo |
 
 Nenhum vetor burlado sem correção ou mitigação documentada.
 
@@ -135,9 +137,11 @@ Evidência: log completo da verificação no relatório de entrega do builder.
 
 ## 8. Decisões de segurança registradas
 
-- **Sem autenticação no painel** — painel local (loopback) por desenho;
-  expor exige reverse proxy com autenticação. Alternativa descartada:
-  login + senha no painel (complexidade sem ganho em uso local).
+- **Comando do painel com token/loopback** — leitura local (loopback) por
+  desenho; `POST /api/command` exige loopback ou `PANEL_TOKEN`, com
+  rate-limit e Origin anti-CSRF. Alternativa descartada: login + senha no
+  painel (complexidade sem ganho em uso local); exposição além da LAN
+  continua exigindo reverse proxy com autenticação.
 - **Broker Mosquitto sem autenticação em loopback** — a autenticação é o
   próprio loopback. Expor exige `password_file` + ACL (instruções no
   `mosquitto/mosquitto.conf`).

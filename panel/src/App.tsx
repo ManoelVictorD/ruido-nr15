@@ -9,7 +9,8 @@ interface Telemetry {
   nen_db: number | null;
   tempo_restante_min: number | null;
   estado: Estado;
-  cenario: string;
+  // Firmware real não envia cenário (null); simulador/demo enviam.
+  cenario: string | null;
   ts: string;
 }
 
@@ -53,7 +54,8 @@ function formatMinutes(min: number | null): string {
   return `${h}h${m > 0 ? ` ${m}min` : ""}`;
 }
 
-/** Medidor semicircular de dB(A), 30–120 dB. Cores por faixa (SVG attrs, sem inline style). */
+/** Medidor semicircular do nível estimado em dB (SEM ponderação A — o
+ * sensor não tem filtro A), 30–120 dB. Cores por faixa (SVG attrs). */
 function Gauge({ value }: { value: number | null }) {
   const min = 30;
   const max = 120;
@@ -75,7 +77,7 @@ function Gauge({ value }: { value: number | null }) {
   };
   const needleColor = value === null ? "#78716c" : value >= 90 ? "#ef4444" : value >= 85 ? "#d97706" : "#292524";
   return (
-    <svg viewBox="0 0 220 118" className="gauge" role="img" aria-label={`medidor de ruído: ${value === null ? "sem leitura" : `${value} dB(A)`}`}>
+    <svg viewBox="0 0 220 118" className="gauge" role="img" aria-label={`medidor de ruído: ${value === null ? "sem leitura" : `${value} dB estimado, sem ponderação A`}`}>
       <path d={arc(30, 80)} fill="none" stroke="#a8a29e" strokeWidth="10" strokeLinecap="round" />
       <path d={arc(80, 85)} fill="none" stroke="#d97706" strokeWidth="10" strokeLinecap="round" />
       <path d={arc(85, 90)} fill="none" stroke="#ef4444" strokeWidth="10" strokeLinecap="round" />
@@ -108,7 +110,7 @@ function HistoryChart({ points }: { points: Array<number | null> }) {
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="chart" role="img" aria-label="histórico de nível de ruído">
       <line x1="0" y1={y85} x2={w} y2={y85} stroke="#d97706" strokeWidth="1" strokeDasharray="6 4" />
       <line x1="0" y1={y90} x2={w} y2={y90} stroke="#ef4444" strokeWidth="1" strokeDasharray="6 4" />
-      <text x="6" y={y85 + 14} className="chart-label">85 dB(A) — limite 8 h</text>
+      <text x="6" y={y85 + 14} className="chart-label">85 dB(A) — limite NR-15 (8 h)</text>
       <text x={w - 6} y={y90 - 4} textAnchor="end" className="chart-label">90 dB(A)</text>
       <path d={d} fill="none" stroke="#292524" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -120,7 +122,7 @@ export default function App() {
   const [events, setEvents] = useState<NoiseEvent[]>([]);
   const [history, setHistory] = useState<Telemetry[]>([]);
   const [mode, setMode] = useState("demonstracao");
-  const [scenario, setScenario] = useState<Scenario>("fabrica");
+  const [scenario, setScenario] = useState<Scenario | null>("fabrica");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -133,7 +135,8 @@ export default function App() {
       if (s.telemetry) setTelemetry(s.telemetry);
       if (s.events) setEvents(s.events);
       if (s.modo) setMode(s.modo);
-      if (s.cenario) setScenario(s.cenario);
+      // Em modo MQTT o cenário pode ser null (hardware real não tem cenário).
+      setScenario(s.cenario ?? null);
       if (h.history) setHistory(h.history);
     } catch {
       // Sem servidor: o painel mostra o aviso de "sem dados".
@@ -150,11 +153,24 @@ export default function App() {
     setLoading(true);
     setMsg("");
     try {
-      const r = await fetch("/api/command", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ acao, valor }),
-      });
+      // Se o servidor exige PANEL_TOKEN, pede uma vez e guarda na sessão.
+      const send = (token: string | null) =>
+        fetch("/api/command", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(token ? { "x-panel-token": token } : {}),
+          },
+          body: JSON.stringify({ acao, valor }),
+        });
+      let r = await send(sessionStorage.getItem("ruido-panel-token"));
+      if (r.status === 401) {
+        const token = window.prompt("Token do painel (PANEL_TOKEN):");
+        if (token) {
+          sessionStorage.setItem("ruido-panel-token", token);
+          r = await send(token);
+        }
+      }
       const data = await r.json();
       setMsg(r.ok ? `Comando enviado: ${acao}${valor ? ` (${valor})` : ""} (${data.via ?? ""})` : `Erro: ${data.error ?? "falha"}`);
     } catch {
@@ -168,13 +184,13 @@ export default function App() {
   const estado: Estado = telemetry?.estado ?? "normal";
   const hasData = telemetry !== null;
   const dose = telemetry?.dose_pct ?? 0;
-  // "Crítico" tem duas causas — dose ≥ 100% ou nível ≥ 90 dB(A) sustentado.
+  // "Crítico" tem duas causas — dose ≥ 100% ou nível ≥ 90 dB (est.) sustentado.
   // O rótulo diz qual é, para não contradizer a dose exibida ao lado.
   const estadoLabel =
     estado === "critico"
       ? dose >= 100
         ? "CRÍTICO — dose acima do limite"
-        : "CRÍTICO — nível acima de 90 dB(A)"
+        : "CRÍTICO — nível acima de 90 dB (est.)"
       : STATE_LABEL[estado];
   const doseClass = dose >= 100 ? "dose-critico" : dose >= 50 ? "dose-alerta" : "dose-ok";
   const dbPoints = history.map((h) => h.db_a);
@@ -185,7 +201,8 @@ export default function App() {
       <div className="disclaimer" role="alert">
         <strong>MEDIÇÃO INDICATIVA — NÃO É DOSÍMETRO CERTIFICADO.</strong> Este painel mostra a
         dose de ruído medida por um sensor caseiro (microfone + ESP32, sem calibração
-        rastreável). O relatório é um <strong>auxílio indicativo</strong> e{" "}
+        rastreável e <strong>sem filtro de ponderação A</strong> — os valores são dB
+        estimados, não dB(A) medidos). O relatório é um <strong>auxílio indicativo</strong> e{" "}
         <strong>não substitui a medição certificada</strong> (dosímetro calibrado, NHO-01)
         para fins legais, laudos ou perícias.
       </div>
@@ -211,7 +228,7 @@ export default function App() {
 
       <div className="mode-line">
         <span>Modo: <strong>{mode === "mqtt" ? "MQTT (ESP32 / simulador)" : "Demonstração (sensor virtual)"}</strong></span>
-        <span>Cenário: <strong>{SCENARIO_LABEL[scenario]}</strong></span>
+        <span>Cenário: <strong>{scenario ? SCENARIO_LABEL[scenario] : "— (hardware real)"}</strong></span>
         <span>Última leitura: <strong>{telemetry ? formatTime(telemetry.ts) : "—"}</strong></span>
       </div>
 
@@ -221,12 +238,12 @@ export default function App() {
           <Gauge value={telemetry?.db_a ?? null} />
           <div className="big-db">
             {telemetry?.db_a === null || telemetry?.db_a === undefined ? "—" : telemetry.db_a.toFixed(1)}
-            <span className="unit"> dB(A)</span>
+            <span className="unit"> dB (est.)</span>
           </div>
           <div className="kv">
-            <div><span>Leq (1 min)</span><strong>{telemetry?.leq_1min == null ? "—" : `${telemetry.leq_1min.toFixed(1)} dB(A)`}</strong></div>
-            <div><span>NEN (jornada)</span><strong>{telemetry?.nen_db == null ? "—" : `${telemetry.nen_db.toFixed(1)} dB(A)`}</strong></div>
-            <div><span>Limite 8 h</span><strong>85 dB(A)</strong></div>
+            <div><span>Leq (1 min)</span><strong>{telemetry?.leq_1min == null ? "—" : `${telemetry.leq_1min.toFixed(1)} dB (est.)`}</strong></div>
+            <div><span>NEN (jornada)</span><strong>{telemetry?.nen_db == null ? "—" : `${telemetry.nen_db.toFixed(1)} dB (est.)`}</strong></div>
+            <div><span>Limite 8 h (NR-15)</span><strong>85 dB(A)</strong></div>
           </div>
         </section>
 
@@ -253,7 +270,7 @@ export default function App() {
           <HistoryChart points={dbPoints} />
           <div className="kv">
             <div><span>Amostras</span><strong>{history.length}</strong></div>
-            <div><span>Máximo do período</span><strong>{dbPoints.filter((p): p is number => p !== null).length ? `${Math.max(...dbPoints.filter((p): p is number => p !== null)).toFixed(1)} dB(A)` : "—"}</strong></div>
+            <div><span>Máximo do período</span><strong>{dbPoints.filter((p): p is number => p !== null).length ? `${Math.max(...dbPoints.filter((p): p is number => p !== null)).toFixed(1)} dB (est.)` : "—"}</strong></div>
           </div>
         </section>
 
@@ -272,7 +289,7 @@ export default function App() {
 
         <section className="card card-report">
           <h2>Relatório NR-15</h2>
-          <p className="hint">Relatório do período medido: exposição por faixa, Leq, NEN, dose total e a tabela de limites do Anexo 1 — com a ressalva de medição não certificada.</p>
+          <p className="hint">Relatório da janela de amostras retidas (início/fim rotulados no relatório): exposição por faixa, Leq, NEN, dose total e a tabela de limites do Anexo 1 — com a ressalva de medição não certificada.</p>
           <div className="report-buttons">
             <a className="btn" href="/api/report?format=html" target="_blank" rel="noreferrer">Abrir relatório (HTML)</a>
             <a className="btn" href="/api/report?format=csv" download>Baixar CSV</a>
