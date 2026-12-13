@@ -26,6 +26,7 @@ jobs:
   build-test:
     name: build + testes (painel + simulador)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -60,6 +61,7 @@ jobs:
   gitleaks:
     name: gitleaks (nenhum segredo no código nem no histórico)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -85,6 +87,7 @@ jobs:
   audit:
     name: auditoria de dependências (npm audit HIGH/CRITICAL)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -118,6 +121,7 @@ jobs:
   sast:
     name: SAST (Semgrep ERROR + SARIF no code scanning)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
       security-events: write
@@ -146,6 +150,7 @@ jobs:
   codeql:
     name: CodeQL (security-extended)
     runs-on: ubuntu-24.04
+    timeout-minutes: 30 # CG-010: todo job tem timeout
     permissions:
       contents: read
       security-events: write
@@ -169,6 +174,7 @@ jobs:
   trivy:
     name: Trivy fs (HIGH/CRITICAL) + SBOM
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
       security-events: write
@@ -206,6 +212,7 @@ jobs:
   firmware:
     name: firmware ESP32 (PlatformIO build + testes Unity)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -230,6 +237,7 @@ jobs:
     name: dependency review (PRs)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -244,6 +252,7 @@ jobs:
   zizmor:
     name: Zizmor (auditoria dos workflows)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
@@ -261,6 +270,7 @@ jobs:
   console:
     name: Console silencioso (A39)
     runs-on: ubuntu-24.04
+    timeout-minutes: 15 # CG-010: todo job tem timeout
     permissions:
       contents: read
     steps:
