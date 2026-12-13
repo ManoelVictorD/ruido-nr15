@@ -7,9 +7,12 @@ namespace ruidonr15 {
 namespace {
 
 struct Parser {
+  // Construtor explícito: o toolchain do ESP32 (gcc antigo, C++11) não
+  // aceita aggregate-init em struct com inicializador de membro.
+  Parser(const char* str, size_t length) : s(str), len(length), pos(0) {}
   const char* s;
   size_t len;
-  size_t pos = 0;
+  size_t pos;
 
   void skipWs() {
     while (pos < len && (s[pos] == ' ' || s[pos] == '\t' || s[pos] == '\n' || s[pos] == '\r')) pos++;
@@ -82,7 +85,7 @@ bool isScenario(const char* v) {
 bool parseCommand(const char* json, size_t length, Command& out) {
   out = Command{};
   if (json == nullptr || length == 0 || length > 256) return false;
-  Parser p{json, length, 0};
+  Parser p(json, length);
   if (!p.consume('{')) return false;
 
   char acao[32] = {0};

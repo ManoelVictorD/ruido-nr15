@@ -31,10 +31,11 @@
  */
 import { createRequire } from "node:module";
 import { timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import Fastify from "fastify";
+import rateLimit from "@fastify/rate-limit";
 
 const require = createRequire(import.meta.url);
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -145,6 +146,9 @@ export function createServer({
   commandRateLimit = 20,
 } = {}) {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000, connectionTimeout: 30_000 });
+  // Rate-limit (A8/B8): plugin oficial, aplicado por rota (global: false);
+  // POST /api/command declara o teto em config.rateLimit.
+  app.register(rateLimit, { global: false });
 
   // Headers de segurança (A7) em toda resposta.
   app.addHook("onRequest", async (_req, reply) => {
@@ -198,17 +202,22 @@ export function createServer({
     return { tipo: raw.tipo, detalhe, ts };
   }
 
-  if (existsSync(EVENTS_FILE)) {
+  // Leitura por um único fd (open+fstat+read no mesmo descritor): sem
+  // janela TOCTOU entre checar o tamanho e ler (CodeQL js/file-system-race).
+  try {
+    const fd = openSync(EVENTS_FILE, "r");
     try {
-      if (statSync(EVENTS_FILE).size <= EVENTS_FILE_MAX_BYTES) {
-        const parsed = JSON.parse(readFileSync(EVENTS_FILE, "utf-8"));
+      if (fstatSync(fd).size <= EVENTS_FILE_MAX_BYTES) {
+        const parsed = JSON.parse(readFileSync(fd, "utf-8"));
         if (Array.isArray(parsed)) {
           events = parsed.map(sanitizeEvent).filter(Boolean).slice(-EVENTS_MAX);
         }
       }
-    } catch {
-      events = [];
+    } finally {
+      closeSync(fd);
     }
+  } catch {
+    events = [];
   }
 
   // Persistência atômica e agrupada (batched): escreve em arquivo temporário
@@ -636,7 +645,6 @@ export function createServer({
   // autenticação — token PANEL_TOKEN quando configurado; sem token, só
   // loopback. No Docker (HOST=0.0.0.0) sem token, comando da rede é
   // recusado: configure PANEL_TOKEN para comandar fora do loopback.
-  const commandHits = new Map(); // ip -> [timestamps ms]
   function commandAuthorized(req) {
     if (!panelToken) return isLoopbackIp(req.ip);
     const header = req.headers["x-panel-token"];
@@ -650,69 +658,64 @@ export function createServer({
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
-  app.post("/api/command", async (req, reply) => {
-    const nowMs = clock().getTime();
-    const hits = (commandHits.get(req.ip) ?? []).filter((t) => nowMs - t < 60_000);
-    if (hits.length >= commandRateLimit) {
-      commandHits.set(req.ip, hits);
-      reply.header("Retry-After", "60");
-      return reply.code(429).send({ error: "muitos comandos — aguarde um minuto" });
-    }
-    hits.push(nowMs);
-    commandHits.set(req.ip, hits);
-    const origin = req.headers.origin;
-    if (typeof origin === "string" && origin) {
-      let originHost = null;
-      try {
-        originHost = new URL(origin).host;
-      } catch {
-        originHost = null;
+  // Rota registrada no after(): o plugin de rate-limit precisa ter
+  // carregado antes para o config.rateLimit valer na rota.
+  app.after(() => {
+    app.post("/api/command", { config: { rateLimit: { max: commandRateLimit, timeWindow: "1 minute" } } }, async (req, reply) => {
+      const origin = req.headers.origin;
+      if (typeof origin === "string" && origin) {
+        let originHost = null;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = null;
+        }
+        if (!originHost || originHost !== req.headers.host) {
+          return reply.code(403).send({ error: "origem não permitida" });
+        }
       }
-      if (!originHost || originHost !== req.headers.host) {
-        return reply.code(403).send({ error: "origem não permitida" });
+      if (!commandAuthorized(req)) {
+        return reply
+          .code(panelToken ? 401 : 403)
+          .send({
+            error: panelToken
+              ? "token do painel necessário (header x-panel-token)"
+              : "comando só é aceito de loopback ou com PANEL_TOKEN configurado",
+          });
       }
-    }
-    if (!commandAuthorized(req)) {
-      return reply
-        .code(panelToken ? 401 : 403)
-        .send({
-          error: panelToken
-            ? "token do painel necessário (header x-panel-token)"
-            : "comando só é aceito de loopback ou com PANEL_TOKEN configurado",
-        });
-    }
-    const body = req.body ?? {};
-    const acao = typeof body.acao === "string" ? body.acao : "";
-    const valor = typeof body.valor === "string" ? body.valor : "";
-    if (!VALID_ACTIONS.has(acao)) {
-      return reply.code(400).send({ error: "ação inválida", validas: [...VALID_ACTIONS] });
-    }
-    if (acao === "cenario" && !SCENARIOS.includes(valor)) {
-      return reply.code(400).send({ error: "cenário inválido", validos: SCENARIOS });
-    }
-    const payload = JSON.stringify({ acao, valor: valor || undefined, ts: clock().toISOString() });
-    if (mqttClient) {
-      mqttClient.publish?.("ruido-nr15/comando", payload);
-      addEvent("comando", `comando enviado pelo painel: ${acao}${valor ? ` (${valor})` : ""}`);
-      return { ok: true, acao, via: "mqtt" };
-    }
-    // Modo demonstração: aplica localmente.
-    if (acao === "cenario") {
-      demoScenario = valor;
-      addEvent("cenario", `cenário alterado para ${SCENARIO_LABEL[valor]}`);
-    } else if (acao === "silenciar") {
-      demoSilencedUntil = clock().getTime() + 5 * 60_000;
-      addEvent("comando", "buzzer silenciado por 5 min");
-    } else if (acao === "resetar_dose") {
-      demoDose = 0;
-      demoEnergy = 0;
-      demoLeqWindow = [];
-      demoPeakAbove115 = false;
-      demoLatched = false;
-      if (demoState === "critico") demoState = "alerta";
-      addEvent("comando", "dose acumulada zerada (novo turno)");
-    }
-    return { ok: true, acao, via: "local (modo demonstração)" };
+      const body = req.body ?? {};
+      const acao = typeof body.acao === "string" ? body.acao : "";
+      const valor = typeof body.valor === "string" ? body.valor : "";
+      if (!VALID_ACTIONS.has(acao)) {
+        return reply.code(400).send({ error: "ação inválida", validas: [...VALID_ACTIONS] });
+      }
+      if (acao === "cenario" && !SCENARIOS.includes(valor)) {
+        return reply.code(400).send({ error: "cenário inválido", validos: SCENARIOS });
+      }
+      const payload = JSON.stringify({ acao, valor: valor || undefined, ts: clock().toISOString() });
+      if (mqttClient) {
+        mqttClient.publish?.("ruido-nr15/comando", payload);
+        addEvent("comando", `comando enviado pelo painel: ${acao}${valor ? ` (${valor})` : ""}`);
+        return { ok: true, acao, via: "mqtt" };
+      }
+      // Modo demonstração: aplica localmente.
+      if (acao === "cenario") {
+        demoScenario = valor;
+        addEvent("cenario", `cenário alterado para ${SCENARIO_LABEL[valor]}`);
+      } else if (acao === "silenciar") {
+        demoSilencedUntil = clock().getTime() + 5 * 60_000;
+        addEvent("comando", "buzzer silenciado por 5 min");
+      } else if (acao === "resetar_dose") {
+        demoDose = 0;
+        demoEnergy = 0;
+        demoLeqWindow = [];
+        demoPeakAbove115 = false;
+        demoLatched = false;
+        if (demoState === "critico") demoState = "alerta";
+        addEvent("comando", "dose acumulada zerada (novo turno)");
+      }
+      return { ok: true, acao, via: "local (modo demonstração)" };
+    });
   });
 
   // Front-end React (build em dist/).
