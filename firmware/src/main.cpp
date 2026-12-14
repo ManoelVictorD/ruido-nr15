@@ -18,9 +18,9 @@
 //   um parser JSON ESTRITO (command.cpp): "resetar_dose" dentro de outro
 //   campo não executa nada.
 // - Broker: o ESP32 está na LAN, então o broker precisa escutar na LAN —
-//   e aí ele EXIGE autenticação (usuário/senha + ACL) e, de preferência,
-//   TLS (porta 8883). Configure MQTT_USERNAME/MQTT_PASSWORD/MQTT_USE_TLS/
-//   MQTT_CA_CERT no secrets.h. O Mosquitto loopback do docker-compose é só
+//   e aí ele EXIGE autenticação (usuário/senha + ACL) E TLS (porta 8883,
+//   obrigatório — A62). Configure MQTT_USERNAME/MQTT_PASSWORD/
+//   MQTT_USE_TLS=1/MQTT_CA_CERT no secrets.h; sem isso não conecta. O Mosquitto loopback do docker-compose é só
 //   para simulador/painel na mesma máquina — ele NÃO alcança o ESP32.
 //   Ver docs/architecture.md (dois modos de broker).
 // - O nível medido é dB estimado SEM ponderação A (MAX9814 sem filtro A);
@@ -32,7 +32,6 @@
 #include <Arduino.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
-#include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 
 #include "command.h"
@@ -45,17 +44,19 @@
 // mas só conecta quando o arquivo real existe.
 #if __has_include("secrets.h")
 #include "secrets.h"
+#define RUIDO_SECRETS_PRESENT 1
 #else
 #define WIFI_SSID ""
 #define WIFI_PASSWORD ""
 #define MQTT_BROKER "192.168.0.100"
-#define MQTT_PORT 1883
+#define MQTT_PORT 8883
 #define MQTT_USERNAME ""
 #define MQTT_PASSWORD ""
-#define MQTT_USE_TLS 0
+#define MQTT_USE_TLS 1
 #define MQTT_CA_CERT ""
 #endif
-// secrets.h antigos (sem os campos novos) continuam compilando.
+// secrets.h antigos (sem os campos novos): o padrão é SEGURO (TLS ligado);
+// sem CA/credencial o firmware simplesmente não conecta (falha fechada).
 #ifndef MQTT_USERNAME
 #define MQTT_USERNAME ""
 #endif
@@ -63,10 +64,17 @@
 #define MQTT_PASSWORD ""
 #endif
 #ifndef MQTT_USE_TLS
-#define MQTT_USE_TLS 0
+#define MQTT_USE_TLS 1
 #endif
 #ifndef MQTT_CA_CERT
 #define MQTT_CA_CERT ""
+#endif
+// A62 (auditoria 14/12/2026): o ESP32 fala com o broker pela LAN — nunca
+// por loopback. Texto claro na LAN expõe telemetria e o comando
+// resetar_dose a qualquer aparelho da rede, então secrets.h real com
+// MQTT_USE_TLS 0 NÃO compila. TLS + usuário/senha + CA são obrigatórios.
+#if defined(RUIDO_SECRETS_PRESENT) && !MQTT_USE_TLS
+#error "MQTT_USE_TLS 0 com secrets.h real: TLS com CA e obrigatorio na LAN (A62); configure MQTT_USE_TLS 1, MQTT_PORT 8883, MQTT_CA_CERT e usuario/senha"
 #endif
 
 using namespace ruidonr15;
@@ -90,11 +98,9 @@ static constexpr const char* kMqttTopicTelemetry = "ruido-nr15/telemetria";
 static constexpr const char* kMqttTopicEvents = "ruido-nr15/eventos";
 static constexpr const char* kMqttTopicCommand = "ruido-nr15/comando";
 
-#if MQTT_USE_TLS
+// Só existe cliente TLS neste firmware (A62): WiFiClient (texto claro)
+// nem é incluído; sem CA/credencial, ensureMqtt() recusa conectar.
 static WiFiClientSecure wifiClient;
-#else
-static WiFiClient wifiClient;
-#endif
 static PubSubClient mqtt(wifiClient);
 static bool tlsConfigured = true;  // false = TLS pedido sem CA: não conecta
 static Machine machine;
@@ -149,16 +155,14 @@ static void setupWifi() {
 }
 
 static void setupMqtt() {
-#if MQTT_USE_TLS
   if (strlen(MQTT_CA_CERT) > 0) {
     wifiClient.setCACert(MQTT_CA_CERT);
   } else {
     // TLS sem CA não é TLS de verdade: falha fechado (não conecta) em vez
     // de setInsecure silencioso. Preencha MQTT_CA_CERT no secrets.h.
     tlsConfigured = false;
-    Serial.println("ruido-nr15: MQTT_USE_TLS=1 sem MQTT_CA_CERT — MQTT desativado");
+    Serial.println("ruido-nr15: sem MQTT_CA_CERT — MQTT desativado (falha fechada)");
   }
-#endif
   mqtt.setServer(MQTT_BROKER, MQTT_PORT);
   mqtt.setCallback(onMqttCommand);
   // Buffer suficiente para telemetria + eventos (padrão 256 é curto).
@@ -169,11 +173,10 @@ static void ensureMqtt() {
   if (!tlsConfigured) return;
   if (WiFi.status() != WL_CONNECTED) return;
   if (mqtt.connected()) return;
-  // Credencial quando configurada (broker na LAN exige autenticação);
-  // sem usuário, conecta anônimo (só aceitável em broker loopback de teste).
-  const bool ok = strlen(MQTT_USERNAME) > 0
-                      ? mqtt.connect("ruido-nr15-esp32", MQTT_USERNAME, MQTT_PASSWORD)
-                      : mqtt.connect("ruido-nr15-esp32");
+  // Autenticação obrigatória (A62): sem usuário/senha não conecta —
+  // nunca anônimo, o broker do ESP32 está na LAN, não em loopback.
+  if (strlen(MQTT_USERNAME) == 0 || strlen(MQTT_PASSWORD) == 0) return;
+  const bool ok = mqtt.connect("ruido-nr15-esp32", MQTT_USERNAME, MQTT_PASSWORD);
   if (ok) {
     mqtt.subscribe(kMqttTopicCommand);
   }
