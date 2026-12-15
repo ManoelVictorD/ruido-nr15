@@ -35,3 +35,8 @@ updates:
     # de seguranca ignoram o cooldown). Auditoria 13/12/2026.
     cooldown:
       default-days: 7
+  - package-ecosystem: "docker"
+    directory: "/panel"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
