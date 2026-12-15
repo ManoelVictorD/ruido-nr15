@@ -16,6 +16,7 @@ import mqtt from "mqtt";
 import {
   isScenario,
   maskBrokerUrl,
+  validateBrokerUrl,
   SCENARIOS,
   Simulator,
   TOPICS,
@@ -51,6 +52,11 @@ const sim = new Simulator({
 
 let client: mqtt.MqttClient | null = null;
 if (broker) {
+  const brokerError = validateBrokerUrl(broker);
+  if (brokerError) {
+    console.error(`ruido-nr15: ${brokerError}`);
+    process.exit(2);
+  }
   client = mqtt.connect(broker);
   client.on("connect", () => {
     // Log só com host mascarado — a URL pode conter credencial (nunca logar).

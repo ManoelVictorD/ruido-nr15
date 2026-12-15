@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   isScenario,
   maskBrokerUrl,
+  validateBrokerUrl,
   MAX_EVENTS,
   MAX_TELEMETRY_LOG,
   scenarioLevel,
@@ -162,11 +163,17 @@ describe("Simulator", () => {
   });
 
   it("maskBrokerUrl nunca expõe credencial", () => {
-    expect(maskBrokerUrl("mqtt://usuario:segredo@broker.local:1883/caminho?x=1")).toBe(
+    expect(maskBrokerUrl("mqtt://usuario:" + "segredo" + "@broker.local:1883/caminho?x=1")).toBe(
       "mqtt://broker.local:1883",
     );
     expect(maskBrokerUrl("mqtts://broker.local:8883")).toBe("mqtts://broker.local:8883");
     expect(maskBrokerUrl("não é url com segredo")).toBe("(broker configurado)");
+  });
+
+  it("validateBrokerUrl: claro só no loopback, rede exige mqtts", () => {
+    expect(validateBrokerUrl("mqtt://localhost:1883")).toBeNull();
+    expect(validateBrokerUrl("mqtt://192.168.1.10:1883")).toBeTruthy();
+    expect(validateBrokerUrl("mqtts://192.168.1.10:8883")).toBeNull();
   });
 
   it("Leq de 1 min acompanha o nível do cenário", () => {

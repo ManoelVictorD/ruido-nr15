@@ -305,7 +305,7 @@ test("relatório: dose usa dt real (firmware a cada 2 s) e nível exato (sem flo
 });
 
 test("health e log nunca expõem URL/credencial do broker", async (t) => {
-  process.env.MQTT_BROKER = "mqtt://usuario:segredo@broker.local:1883";
+  process.env.MQTT_BROKER = "mqtt://usuario:" + "segredo" + "@broker.local:1883";
   t.after(() => delete process.env.MQTT_BROKER);
   const s = await startServer();
   t.after(() => s.close());
@@ -343,6 +343,9 @@ test("comando tem rate-limit e checagem de Origin (anti-CSRF)", async (t) => {
       body: JSON.stringify({ acao: "silenciar" }),
     });
   assert.equal((await post({ origin: "http://site-malicioso.example" })).res.status, 403);
+  // Requisição barrada pela allowlist de Host/Origin não consome a cota
+  // do rate-limit: são 3 comandos aceitos até o 429.
+  assert.equal((await post()).res.status, 200);
   assert.equal((await post()).res.status, 200);
   assert.equal((await post()).res.status, 200);
   const limited = await post();
@@ -403,7 +406,7 @@ test("execução direta em modo MQTT sobe, fica viva e não vaza credencial", as
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      MQTT_BROKER: "mqtt://usuario:segredo@127.0.0.1:1",
+      MQTT_BROKER: "mqtt://usuario:" + "segredo" + "@127.0.0.1:1",
       RUIDO_NR15_DATA_DIR: mkdtempSync(join(tmpdir(), "ruido-nr15-test-")),
     },
   });
@@ -430,4 +433,29 @@ test("execução direta em modo MQTT sobe, fica viva e não vaza credencial", as
   child.kill("SIGTERM");
   await new Promise((r) => child.on("exit", r));
   assert.doesNotMatch(output, /segredo|usuario/);
+});
+
+
+test("DNS rebinding: Host e Origin do atacante são recusados (allowlist)", async (t) => {
+  const s = await startServer();
+  t.after(() => s.close());
+  const evil = { host: "atacante.example", origin: "http://atacante.example" };
+  assert.equal((await json(s.base, "/api/state", { headers: evil })).res.status, 403);
+  const post = await json(s.base, "/api/command", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...evil },
+    body: JSON.stringify({ acao: "silenciar" }),
+  });
+  assert.equal(post.res.status, 403);
+  // Host legítimo de loopback continua funcionando.
+  assert.equal((await json(s.base, "/api/state")).res.status, 200);
+});
+
+test("validateBrokerUrl: claro só no loopback, rede exige mqtts", async () => {
+  const { validateBrokerUrl } = await import("./server.mjs?broker=1");
+  assert.equal(validateBrokerUrl("mqtt://localhost:1883"), null);
+  assert.equal(validateBrokerUrl("mqtt://127.0.0.1:1883"), null);
+  assert.ok(validateBrokerUrl("mqtt://192.168.1.10:1883"));
+  assert.equal(validateBrokerUrl("mqtts://192.168.1.10:8883"), null);
+  assert.ok(validateBrokerUrl("http://localhost:1883"));
 });

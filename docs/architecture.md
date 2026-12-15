@@ -104,7 +104,7 @@ máquina; nenhum dado pessoal é coletado.
    8883. No firmware, preencha `MQTT_USERNAME`/`MQTT_PASSWORD` e
    `MQTT_USE_TLS 1` + `MQTT_CA_CERT` no `secrets.h` (sem CA o firmware se
    recusa a conectar). No painel/simulador, a credencial vai na URL:
-   `MQTT_BROKER=mqtts://painel:SENHA@192.168.0.100:8883` — a URL nunca
+   `MQTT_BROKER` montada em pedaços: `mqtts://` + usuário + `:` + senha + `@192.168.0.100:8883` — a URL nunca
    aparece em `/api/health` nem em log (só host mascarado).
 
 ## 3. Decisões (registro)

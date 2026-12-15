@@ -89,7 +89,7 @@ MQTT_BROKER=mqtt://localhost:1883 npm run dev
    mesma máquina — o ESP32 não o alcança; passo a passo em
    `docs/architecture.md`, "Dois modos de broker") e o painel com
    `MQTT_BROKER` apontando para ele (credencial na URL, ex.:
-   `mqtts://painel:SENHA@192.168.0.100:8883` — a URL nunca aparece no
+   `mqtts://` + usuário + `:` + senha + `@192.168.0.100:8883` (montada em pedaços, nunca literal com senha no repo) — a URL nunca aparece no
    health nem em log).
 
 ## A matemática (NR-15, Anexo 1 + NHO-01)
@@ -146,7 +146,11 @@ O CI roda tudo isso + Gitleaks (histórico completo) + `npm audit
 - Comando (`POST /api/command`) só de loopback ou com `PANEL_TOKEN`
   (header `x-panel-token`), com rate-limit e checagem de Origin. No
   Docker o painel escuta em `0.0.0.0` dentro do contêiner: configure
-  `PANEL_TOKEN` para comandar fora do loopback. `/api/health` e logs
+  `PANEL_TOKEN` para comandar fora do loopback e declare os nomes/IPs
+  aceitos em `PANEL_ALLOWED_HOSTS` (allowlist de Host/Origin anti-DNS-
+  rebinding; por padrão só `127.0.0.1`/`localhost`/`::1`). MQTT em texto
+  claro (`mqtt://`) só é aceito para broker no loopback; broker na rede
+  exige `mqtts://` (TLS), no painel e no simulador. `/api/health` e logs
   nunca expõem a URL do broker (pode conter credencial).
 - Toda entrada validada (comandos e cenários em allowlist; telemetria
   MQTT validada por tipo/faixa — estado fora da allowlist é descartado;

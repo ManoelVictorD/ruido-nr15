@@ -58,6 +58,27 @@ export const MAX_TELEMETRY_LOG = 1000;
  * URL do broker mascarada para log: só protocolo + host + porta.
  * Nunca devolve usuário/senha/caminho/query (credencial não vai para log).
  */
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/**
+ * MQTT em texto claro só no loopback (A62): fora dele exige mqtts://.
+ * Devolve mensagem de erro ou null se a URL é aceitável.
+ */
+export function validateBrokerUrl(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return "MQTT_BROKER inválido (URL não reconhecida)";
+  }
+  if (u.protocol === "mqtts:") return null;
+  if (u.protocol === "mqtt:" && LOOPBACK_HOSTS.has(u.hostname)) return null;
+  if (u.protocol === "mqtt:") {
+    return "MQTT_BROKER em texto claro fora do loopback é recusado: use mqtts:// (TLS) para broker na rede";
+  }
+  return "MQTT_BROKER deve usar mqtt:// (só loopback) ou mqtts://";
+}
+
 export function maskBrokerUrl(url: string): string {
   try {
     const u = new URL(url);

@@ -77,6 +77,28 @@ export function maskBrokerUrl(url) {
   }
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
+
+/**
+ * MQTT em texto claro só no loopback (A62): fora dele, credencial,
+ * telemetria e comando exigiriam TLS — mqtts:// obrigatório, como o
+ * firmware já faz. Devolve mensagem de erro ou null se a URL é aceitável.
+ */
+export function validateBrokerUrl(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "MQTT_BROKER inválido (URL não reconhecida)";
+  }
+  if (u.protocol === "mqtts:") return null;
+  if (u.protocol === "mqtt:" && LOOPBACK_HOSTS.has(u.hostname)) return null;
+  if (u.protocol === "mqtt:") {
+    return "MQTT_BROKER em texto claro fora do loopback é recusado: use mqtts:// (TLS) para broker na rede";
+  }
+  return "MQTT_BROKER deve usar mqtt:// (só loopback) ou mqtts://";
+}
+
 function isLoopbackIp(ip) {
   return ip === "::1" || ip === "::ffff:127.0.0.1" || (typeof ip === "string" && ip.startsWith("127."));
 }
@@ -144,11 +166,47 @@ export function createServer({
   demo = true,
   panelToken = process.env.PANEL_TOKEN ?? "",
   commandRateLimit = 20,
+  allowedHosts = (process.env.PANEL_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean),
 } = {}) {
   const app = Fastify({ logger: false, bodyLimit: 1_000_000, connectionTimeout: 30_000 });
   // Rate-limit (A8/B8): plugin oficial, aplicado por rota (global: false);
   // POST /api/command declara o teto em config.rateLimit.
   app.register(rateLimit, { global: false });
+
+  // Allowlist de Host/Origin (A55, anti-DNS-rebinding): comparar Origin
+  // com Host não basta — no rebinding os dois são o nome do atacante.
+  // Host (e Origin, se presente) precisam estar na allowlist: loopback
+  // por padrão; LAN/Docker declara os nomes em PANEL_ALLOWED_HOSTS.
+  const hostAllowlist = new Set([...LOOPBACK_HOSTS, ...allowedHosts]);
+  const hostnameOf = (value) => {
+    if (typeof value !== "string" || !value) return null;
+    try {
+      return new URL(`http://${value}`).hostname.toLowerCase();
+    } catch {
+      return null;
+    }
+  };
+  app.addHook("onRequest", async (req, reply) => {
+    const host = hostnameOf(req.headers.host);
+    if (!host || !hostAllowlist.has(host)) {
+      return reply.code(403).send({ error: "host não permitido" });
+    }
+    const origin = req.headers.origin;
+    if (typeof origin === "string" && origin) {
+      let originHost = null;
+      try {
+        originHost = new URL(origin).hostname.toLowerCase();
+      } catch {
+        originHost = null;
+      }
+      if (!originHost || !hostAllowlist.has(originHost)) {
+        return reply.code(403).send({ error: "origem não permitida" });
+      }
+    }
+  });
 
   // Headers de segurança (A7) em toda resposta.
   app.addHook("onRequest", async (_req, reply) => {
@@ -756,6 +814,11 @@ export function createServer({
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let mqttClient = null;
   if (BROKER) {
+    const brokerError = validateBrokerUrl(BROKER);
+    if (brokerError) {
+      console.error(`ruido-nr15: ${brokerError}`);
+      process.exit(2);
+    }
     const mqtt = await import("mqtt").catch(() => null);
     if (mqtt) {
       mqttClient = mqtt.default.connect(BROKER);
