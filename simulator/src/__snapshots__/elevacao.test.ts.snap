@@ -1,0 +1,7 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`elevação onda 7 > snapshot estrutural da página (ids em ordem, um h1) 1`] = `
+[
+  "root",
+]
+`;

@@ -50,7 +50,7 @@ jobs:
         run: |
           npm ci
           npm run typecheck
-          npm test
+          npm run test:coverage
       - name: Garantir que dist/ não está commitado
         run: |
           if git ls-files | grep -q '^panel/dist/'; then
@@ -318,3 +318,33 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:3000/
           cd ..
           node scripts/console-check.mjs --url http://127.0.0.1:3000/ || { RC=$?; echo '--- log do servidor (para diagnóstico) ---'; cat /tmp/ruido-server.log; exit $RC; }
+
+  # Elevação onda 7 (16/12/2026, piso A83-A86): axe, regressão visual com
+  # baseline versionada, budget de performance e mutação dirigida — tudo
+  # ferramenta real que reprova, nunca menção.
+  elevacao:
+    name: elevação (axe + visual + performance + mutação)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - run: npm --prefix panel ci
+      - run: npm --prefix simulator ci
+      - run: npm --prefix panel run build
+      - name: Axe + visual-regression + performance budget (A84/A85/A86)
+        run: |
+          HOST=127.0.0.1 PORT=4173 node panel/server/server.mjs > /tmp/elevacao-server.log 2>&1 &
+          trap 'kill $! 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:4173/ && break; sleep 1; done
+          curl -fsS -o /dev/null http://127.0.0.1:4173/
+          node scripts/elevacao-ui.mjs --url http://127.0.0.1:4173/
+      - name: Mutação dirigida (A83)
+        run: node scripts/mutation-check.mjs

@@ -5,6 +5,7 @@
   "description": "Simulador do ruido-nr15: sensor virtual de ruído + matemática NR-15 + máquina de estados, publicando nos mesmos tópicos MQTT do firmware.",
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "4.1.12",
     "fast-check": "^4.11.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
@@ -18,7 +19,9 @@
   "scripts": {
     "sim": "tsx src/cli.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "node ../scripts/mutation-check.mjs"
   },
   "type": "module",
   "version": "1.0.0"

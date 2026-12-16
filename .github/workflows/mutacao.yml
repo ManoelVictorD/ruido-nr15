@@ -1,0 +1,29 @@
+# Mutação dirigida (elevação onda 7, 16/12/2026, piso A83): semanal +
+# manual, além do job elevacao do CI. Actions pinadas por SHA (actions.lock).
+name: Mutação dirigida
+
+on:
+  schedule:
+    - cron: "47 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutacao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24.24.0
+          cache: npm
+      - run: npm --prefix simulator ci
+      - name: Mutação dirigida (break 100%)
+        run: node scripts/mutation-check.mjs
