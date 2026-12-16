@@ -8,7 +8,9 @@
 //      [--update-baseline]  (só com revisão visual registrada na matriz)
 // Determinismo runner×local (scrollbar/hinting do Chrome do runner,
 // classe provada no CI do preco-certo 16/12: diff 3,439%): hide-scrollbars,
-// font-render-hinting=none, disable-lcd-text, escala 1, fonts.ready.
+// font-render-hinting=none, disable-lcd-text, escala 1, fonts.ready;
+// fonte de sistema difere local (Noto) × runner (CI 16/12: diff 5,936%
+// mesmo endurecido), captura padroniza DejaVu Sans (padrão onda 9).
 // Budgets/baseline: scripts/elevacao-ui.json (medido na elevação + margem;
 // régua só sobe com revisão registrada — ratchet A81).
 import { execSync } from "node:child_process";
@@ -94,7 +96,7 @@ try {
   await page.waitForTimeout(cfg.settleMs ?? 800);
   const loadMs = Date.now() - t0;
   // Determinismo visual: sem animação/transição; canvas (WebGL) mascarado.
-  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}canvas{visibility:hidden!important}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}" });
+  await page.addStyleTag({ content: "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important;font-family:'DejaVu Sans',sans-serif!important}canvas{visibility:hidden!important}html{scrollbar-width:none!important}::-webkit-scrollbar{display:none!important}" });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(200);
 

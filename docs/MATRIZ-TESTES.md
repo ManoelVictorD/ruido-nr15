@@ -73,3 +73,8 @@ GAPs abertos nesta data (dono Pôti, prazo 2026-12-21): Acessibilidade, Visual/r
   (scrollbar/hinting do runner), baseline regenerada com revisão visual
   registrada (mesma UI), diff local 0,178% (relógio/valores ao vivo),
   axe 1 grave = teto ratchet conhecido.
+- Correção CI 16/12, 2ª passada (não-visual): mesmo endurecido, o
+  runner reprovou (diff 5,936%) — fonte de sistema difere local ×
+  runner. Captura padroniza 'DejaVu Sans' (padrão onda 9), baseline
+  regenerada com revisão visual registrada, sem tocar interface;
+  diff local 0,401% (relógio/valores ao vivo), axe 1 = teto ratchet.
