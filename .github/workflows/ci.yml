@@ -336,6 +336,9 @@ jobs:
         with:
           node-version: 24.24.0
           cache: npm
+          cache-dependency-path: |
+            panel/package-lock.json
+            simulator/package-lock.json
       - run: npm --prefix panel ci
       - run: npm --prefix simulator ci
       - run: npm --prefix panel run build

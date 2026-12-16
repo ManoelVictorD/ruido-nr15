@@ -66,3 +66,10 @@ GAPs abertos nesta data (dono Pôti, prazo 2026-12-21): Acessibilidade, Visual/r
   HEAD conferido contra o remoto após o push.
 - Restante honesto: GAPs anteriores fora do piso (ex.: property-based,
   pentest, dispositivo) seguem nomeados com dono/prazo nas linhas acima.
+- Correção CI 16/12 (não-visual): job elevação reprovou no setup-node
+  (`cache: npm` sem lock na raiz; locks vivem em panel/ e simulator/) —
+  `cache-dependency-path` apontado para os dois locks. Mesmo
+  endurecimento de determinismo visual do preco-certo aplicado
+  (scrollbar/hinting do runner), baseline regenerada com revisão visual
+  registrada (mesma UI), diff local 0,178% (relógio/valores ao vivo),
+  axe 1 grave = teto ratchet conhecido.
