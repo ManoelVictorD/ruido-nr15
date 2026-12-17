@@ -1,0 +1,8 @@
+{
+  "serve": "panel/dist",
+  "base": "/",
+  "tools": "panel",
+  "maxDiff": 0.08,
+  "mock": "ruido-nr15",
+  "estados": "ruido-nr15"
+}

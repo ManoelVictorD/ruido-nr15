@@ -1,7 +1,7 @@
 /**
  * ruido-nr15 — simulador (sensor virtual).
  *
- * Roda TODO o pipeline sem hardware: sensor virtual → mesma matemática NR-15
+ * Roda o pipeline inteiro sem hardware: sensor virtual → mesma matemática NR-15
  * do firmware → mesma máquina de estados → mesmos tópicos MQTT, mesmos
  * formatos. O painel não sabe a diferença entre o simulador e o ESP32 real.
  *

@@ -226,6 +226,11 @@ export default function App() {
         </div>
       </header>
 
+      {!hasData && (
+        <p className="hint" role="status" aria-busy="true">
+          Carregando a telemetria… aguardando a primeira leitura do sensor ou do simulador.
+        </p>
+      )}
       <div className="mode-line">
         <span>Modo: <strong>{mode === "mqtt" ? "MQTT (ESP32 / simulador)" : "Demonstração (sensor virtual)"}</strong></span>
         <span>Cenário: <strong>{scenario ? SCENARIO_LABEL[scenario] : "— (hardware real)"}</strong></span>
@@ -284,7 +289,7 @@ export default function App() {
               </button>
             ))}
           </div>
-          {msg && <p className="msg">{msg}</p>}
+          {msg && <p className="msg" role={msg.startsWith("Erro") ? "alert" : "status"}>{msg}</p>}
         </section>
 
         <section className="card card-report">

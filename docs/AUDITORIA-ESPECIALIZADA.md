@@ -31,3 +31,37 @@ Tentativas de refutação e desfecho:
 - AUD-08: referências conferem (docs/nr15.md explica o rótulo dB (est.)).
 
 | AUD-09 | PASSA | cético independente: refutações tentadas acima, prosperadas corrigidas e re-verificadas na mesma passada; nenhum PASSA restante sem sustentação na fonte viva |
+
+## Fechamento 2026-12-17 — A107–A110 (matriz de cobertura e estudo)
+
+Base: HEAD `{'branch': 'main', 'head': '9560870a4fe38acecc6d3a04ac5883b26cb8e3c9'}` relido antes do push de fechamento.
+
+### Matriz de cobertura — contemplado × inserido agora
+
+| Superfície | Contemplado (já existia, preservado) | Inserido agora |
+|---|---|---|
+| Estados UI | vazio/erro reais da interface | carregando real (skeleton `role=status`) exercitado no navegador |
+| QA visual | elevação visual anterior | `scripts/qa-visual.mjs` no CI: axe critical/serious, console zero, overflow 0 e screenshot/baseline 1440/768/390 |
+| Código limpo A107 | lint/format existentes | typecheck real no CI, sem monolito >800, TODO órfão zero |
+| Cobertura/estudo A108 | docs de design/auditoria | esta matriz + cadeia referência→decisão→evidência |
+| Antecipatórios A109 | suíte unitária/integração | metamórfico +5dB/dose, diferencial/golden tabela NR-15 |
+| Especialistas A110 | auditores AUD-01–09 | `docs/ESPECIALISTAS.md` ESP-01–21 |
+
+### Cadeia referência → decisão → evidência
+
+- Referência: arsenal de referências (design-resources-for-developers,
+  awesome-design-systems, a11yproject), WCAG 2.1 AA e baseline A95/A107–A110.
+- Decisão: preservar identidade (painel de dose NR-15, cenários de sensor) e funcionalidade; corrigir
+  contraste/overflow/label-in-name encontrados pelo axe; estados reais
+  testados; nada de camada cosmética parametrizada.
+- Evidência: baselines `tests/visual-baselines/{desktop,tablet,mobile}.png`
+  olhadas nos 3 viewports, `qa-visual` verde local e no CI do HEAD de
+  fechamento, suíte do repo e reauditoria mecânica (110 classes).
+
+### Arsenal 2026-12-17 (29 referências, 345→374) — referência → decisão → evidência
+
+Referências pertinentes a toda interface do grupo: style-dictionary/style-dictionary e terrazzoapp/terrazzo (token como fonte única/contrato DTCG — decisão: tokens CSS próprios já são a fonte, sem build novo sem ganho medido), ubuwaits/beautiful-web-type (tipografia com prova visual nos baselines), mocasus/unprompted (arquétipo nomeado + anti-slop: arquétipo do domínio conferido na folha de contato), frankxai/awesome-motion-design-agent-skills (motion só com QA; prefers-reduced-motion respeitado), darkroomengineering/satus (estudar estrutura, nunca copiar identidade). Watchlist edge-ai-for-beginners e Qwen-SVG sem licença NÃO são referência aprovada e não foram usados.
+
+Específico deste repo: IoT com tela/painel: lvgl/lvgl referência de UI embarcada; lightweight-charts avaliado para histórico de nível — medidor atual preservado; grype candidato ao container.
+
+Evidência: baselines 1440/768/390 olhadas, folha de contato do grupo (desktop+mobile) sem padrão repetido, qa-visual/axe/console-zero no CI e suíte do repo.
