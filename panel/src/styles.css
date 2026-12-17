@@ -93,7 +93,9 @@ body {
   letter-spacing: 0.04em;
   background: var(--panel);
   color: var(--graphite);
-  white-space: nowrap;
+  /* nowrap cortava o selo de estado no mobile (auditoria 17/12) */
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .state-badge .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--muted); flex: none; }
 .state-normal { border-color: var(--graphite); color: var(--graphite); }

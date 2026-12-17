@@ -44,6 +44,12 @@ describe("elevação onda 7", () => {
     }
   });
 
+  it("regressão 17/12: selo de estado quebra linha no mobile (sem nowrap)", () => {
+    const css = readFileSync(join(RAIZ, "../panel/src/styles.css"), "utf8");
+    const badge = css.slice(css.indexOf(".state-badge {"), css.indexOf(".state-badge .dot"));
+    expect(badge).not.toContain("white-space: nowrap");
+    expect(badge).toContain("max-width: 100%");
+  });
   it("nenhum arquivo de UI acima de 800 linhas (A89)", () => {
     for (const dir of SCAN) {
       for (const rel of arquivos(dir)) {
