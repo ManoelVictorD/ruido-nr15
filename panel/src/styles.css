@@ -15,7 +15,7 @@
   --graphite: #292524;
   --graphite-soft: #44403c;
   --stone: #57534e;
-  --muted: #78716c;
+  --muted: #6b6560; /* AUD-09 17/12: a cor anterior dava 4,49:1 sobre #faf7f5 (axe serious) */
   --line: #e7e5e4;
   --line-strong: #d6d3d1;
   --panel: #ffffff;
@@ -23,7 +23,7 @@
   --bg: #faf7f5;
   --text: #1c1917;
   --red: #ef4444;
-  --red-dark: #dc2626;
+  --red-dark: #b91c1c; /* AUD-09 17/12: a cor anterior dava 4,41:1 sobre #fef2f2 */
   --red-deep: #991b1b;
   --red-bg: #fef2f2;
   --amber: #d97706;

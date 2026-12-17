@@ -50,6 +50,13 @@ describe("elevação onda 7", () => {
     expect(badge).not.toContain("white-space: nowrap");
     expect(badge).toContain("max-width: 100%");
   });
+  it("regressão AUD-09 17/12: contraste AA do painel (axe serious color-contrast)", () => {
+    const css = readFileSync(join(RAIZ, "..", "panel/src/styles.css"), "utf8");
+    expect(css).toContain("--muted: #6b6560");
+    expect(css).toContain("--red-dark: #b91c1c");
+    expect(css).not.toContain("#78716c");
+    expect(css).not.toContain("#dc2626");
+  });
   it("nenhum arquivo de UI acima de 800 linhas (A89)", () => {
     for (const dir of SCAN) {
       for (const rel of arquivos(dir)) {
