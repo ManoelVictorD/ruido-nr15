@@ -29,7 +29,9 @@
     "start": "node server/server.mjs",
     "test": "node --test server/server.test.mjs server/firmware-tls.test.mjs server/estados-ui.test.mjs server/antecipatorios.test.mjs",
     "typecheck": "tsc --noEmit",
-    "test:ui": "node ../scripts/elevacao-ui.mjs --url http://127.0.0.1:4173/"
+    "test:ui": "node ../scripts/elevacao-ui.mjs --url http://127.0.0.1:4173/",
+    "lint": "node ../scripts/lint-real.mjs",
+    "format-check": "node ../scripts/format-check.mjs"
   },
   "type": "module",
   "version": "1.0.0"

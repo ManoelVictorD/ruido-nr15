@@ -1,5 +1,10 @@
 # Changelog
 
+## [Não lançado]
+
+### Adicionado
+- Elevações ESP-01–21 aplicadas (2026-12-18): molde universal de especialistas, catálogo de boas práticas por disciplina, release fechada com SBOM/atestação, acessibilidade de teclado e transversal de repositório.
+
 Todas as mudanças relevantes deste projeto são registradas aqui
 (formato inspirado em Keep a Changelog; datas em America/Sao_Paulo).
 

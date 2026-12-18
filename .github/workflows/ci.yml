@@ -18,6 +18,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -41,14 +44,15 @@ jobs:
       - name: Painel — instalar, typecheck, testes, build
         working-directory: panel
         run: |
-          npm ci
+          npm ci --ignore-scripts
+          npm run lint
           npm run typecheck
           npm test
           npm run build
       - name: Simulador — instalar, typecheck, testes
         working-directory: simulator
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run typecheck
           npm run test:coverage
       - name: Garantir que dist/ não está commitado
@@ -101,12 +105,12 @@ jobs:
       - name: npm audit — painel (A2)
         working-directory: panel
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm audit --audit-level=high
       - name: npm audit — simulador (A2)
         working-directory: simulator
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm audit --audit-level=high
       - name: Checar lockfiles contra versões comprometidas conhecidas (A36)
         run: |
@@ -284,7 +288,7 @@ jobs:
       - name: Painel — instalar e build
         working-directory: panel
         run: |
-          npm ci
+          npm ci --ignore-scripts
           npm run build
       # A39 — o console tem que estar TOTALMENTE silencioso (zero
       # mensagens de qualquer nível). O script sobe o painel construído e
