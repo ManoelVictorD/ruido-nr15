@@ -1,0 +1,24 @@
+# ruido-nr15 — BANCADA MQTT (INSEGURO, só teste local na mesma máquina).
+#
+# Texto claro (1883) anônimo só em 127.0.0.1 para simulador + painel
+# sem gerar certificados/senhas. Nunca em instalação, nunca na rede,
+# nunca com credencial real (painel/simulador recusam credencial em
+# mqtt://). O padrão seguro é docker-compose.yml (TLS 8883 + auth + ACL).
+#
+# Uso:
+#   docker compose -f docker-compose.bancada.yml up -d
+#   MQTT_BROKER=mqtt://localhost:1883 npm run sim -- --scenario fabrica   # simulator/
+#   MQTT_BROKER=mqtt://localhost:1883 npm run dev                          # panel/
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2.0.21@sha256:94f5a3d7deafa59fa3440d227ddad558f59d293c612138de841eec61bfa4d353
+    container_name: ruido-nr15-mosquitto-bancada
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1883:1883"
+    volumes:
+      - ./mosquitto/mosquitto.bancada.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto-data:/mosquitto/data
+
+volumes:
+  mosquitto-data:

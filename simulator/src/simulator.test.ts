@@ -174,6 +174,9 @@ describe("Simulator", () => {
     expect(validateBrokerUrl("mqtt://localhost:1883")).toBeNull();
     expect(validateBrokerUrl("mqtt://192.168.1.10:1883")).toBeTruthy();
     expect(validateBrokerUrl("mqtts://192.168.1.10:8883")).toBeNull();
+    // Bancada em claro nunca com credencial real (ESP-09).
+    expect(validateBrokerUrl("mqtt://" + "simulador" + ":" + "segredo" + "@localhost:1883")).toBeTruthy();
+    expect(validateBrokerUrl("mqtts://127.0.0.1:8883")).toBeNull();
   });
 
   it("Leq de 1 min acompanha o nível do cenário", () => {

@@ -17,6 +17,11 @@ firmware/.piolibdeps/
 # Credenciais do firmware — NUNCA commitar (ver README)
 firmware/src/secrets.h
 
+# Broker MQTT padrão seguro: senhas e certificados locais (gerados
+# pelos scripts/gerar-*.sh) — NUNCA commitar
+mosquitto/passwd
+mosquitto/certs/
+
 # Dados de execução local (eventos do painel; gerados em runtime)
 panel/data/events.json
 

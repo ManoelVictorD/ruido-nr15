@@ -22,7 +22,7 @@
 
 | Ator | Vetor | Controle |
 |---|---|---|
-| Atacante na rede local | Publica telemetria falsa no MQTT; envia `resetar_dose` para apagar a dose do turno | Dois modos de broker: loopback anônimo só para simulador/painel na mesma máquina; na LAN (hardware) autenticação + ACL por tópico (`mosquitto/acl.example`) + TLS opcional no firmware; comando MQTT com parser JSON estrito no firmware (substring em outro campo não executa); telemetria validada/sanitizada no painel (allowlist de campos/cenário, teto de payload) |
+| Atacante na rede local | Publica telemetria falsa no MQTT; envia `resetar_dose` para apagar a dose do turno | Padrão seguro nos dois modos (ESP-09): TLS 8883 + autenticação + ACL por tópico (`mosquitto/acl.example`), firmware TLS-obrigatório; anônimo/texto claro só na bancada loopback explícita, sem credencial e inalcançável pelo ESP32; comando MQTT com parser JSON estrito no firmware (substring em outro campo não executa); telemetria validada/sanitizada no painel (allowlist de campos/cenário, teto de payload) |
 | Atacante na rede local | Acessa o painel e zera a dose / muda o cenário | Painel só em `127.0.0.1` por padrão; `POST /api/command` só de loopback ou com `PANEL_TOKEN` (header `x-panel-token`, comparação em tempo constante), com rate-limit e checagem de Origin anti-CSRF; no Docker configure `PANEL_TOKEN` |
 | Atacante remoto (internet) | Explora o painel ou o broker expostos | Nenhum dos dois é exposto por padrão (loopback); sem porta pública, não há superfície remota |
 | Desenvolvedor/contribuidor | Commita segredo por engano; dependência vulnerável/maliciosa; workflow comprometido | Gitleaks bloqueante (histórico completo) + secret scanning + push protection; `npm audit --audit-level=high` bloqueante; checagem A36 (versões comprometidas conhecidas) no CI; Dependabot alerts + security updates; actions.lock + verificação no CI (A34); Actions por tag semântica completa + lockfile (A17/A34); imagens Docker por digest `@sha256:` |
@@ -83,7 +83,7 @@
 | A01 Broken Access Control | Leitura local (loopback) por desenho; comando só de loopback ou com `PANEL_TOKEN`, rate-limit e Origin anti-CSRF. Nenhum recurso de outro usuário existe (sem multiusuário). |
 | A02 Security Misconfiguration | Headers (A7), broker loopback, sem segredo em config, CI com verificações. |
 | A03 Software Supply Chain Failures | Lockfiles, `npm audit`, Trivy, Dependabot, actions.lock, imagens por digest (A2/A16/A17/A34/A36). |
-| A04 Cryptographic Failures | Sem dado sensível armazenado; credenciais MQTT só em `secrets.h`/ambiente; TLS opcional no firmware (com validação por CA — sem CA, não conecta) para o broker na LAN; loopback dispensa TLS. |
+| A04 Cryptographic Failures | Sem dado sensível armazenado; credenciais MQTT só em `secrets.h`/ambiente; TLS 8883 com CA obrigatório no firmware, painel, simulador e broker padrão (sem CA, não conecta — fail-closed); texto claro só na bancada loopback explícita, sem credencial. |
 | A05 Injection | Sem SQL; XSS mitigado (React escapa; relatório HTML com `escapeHtml` + estado em allowlist); comando MQTT do firmware com parser JSON estrito (allowlist de chaves/ações, sem substring). |
 | A06 Insecure Design | Fail-safe por desenho (sensor ruim = `falha`, nunca falso "normal"); decisão de alerta local (não depende da rede). |
 | A07 Authentication Failures | Sem login de usuário; comando do painel protegido por loopback/`PANEL_TOKEN`; broker na LAN com usuário/senha + ACL. |
@@ -115,8 +115,8 @@ e contra o servidor com telemetria injetada:
 | 6 | Payload MQTT de comando malformado/fora do formato no firmware | **Bloqueado** — parser estrito recusa (teto de 256 bytes, allowlist de chaves/ações) |
 | 7 | Rota `/api/nao-existe` | 404 genérico, sem stack trace |
 | 8 | Headers de segurança ausentes | **Nenhum** — CSP, nosniff, X-Frame-Options, Referrer-Policy e Permissions-Policy presentes em toda resposta (teste automatizado) |
-| 9 | `resetar_dose` via MQTT sem autenticação no broker | **Possível só em loopback** (modo simulador, aceito por desenho). No modo hardware/LAN o broker exige usuário/senha + ACL (firmware não publica comando) e o parser do firmware é estrito — `"resetar_dose"` dentro de outro campo não executa. Vetor remoto: nenhum (sem porta pública) |
-| 10 | Falsificação de leitura (telemetria falsa no broker) | **Possível só em loopback** — no modo LAN, ACL limita quem publica telemetria (firmware/simulador). O painel valida/sanitiza formato, teto e rate-limit de eventos em qualquer modo |
+| 9 | `resetar_dose` via MQTT sem autenticação no broker | **Possível só na bancada loopback explícita** (simulador; o ESP32 não alcança loopback e só fala TLS). No padrão seguro e no modo hardware/LAN o broker exige TLS + usuário/senha + ACL (firmware não publica comando) e o parser do firmware é estrito — `"resetar_dose"` dentro de outro campo não executa. Vetor remoto: nenhum (sem porta pública) |
+| 10 | Falsificação de leitura (telemetria falsa no broker) | **Possível só na bancada loopback explícita** — no padrão seguro, TLS + ACL limitam quem publica telemetria (firmware/simulador). O painel valida/sanitiza formato, teto e rate-limit de eventos em qualquer modo |
 
 Nenhum vetor burlado sem correção ou mitigação documentada.
 

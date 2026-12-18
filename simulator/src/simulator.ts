@@ -61,8 +61,9 @@ export const MAX_TELEMETRY_LOG = 1000;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1"]);
 
 /**
- * MQTT em texto claro só no loopback (A62): fora dele exige mqtts://.
- * Devolve mensagem de erro ou null se a URL é aceitável.
+ * MQTT no padrão seguro (ESP-09): mqtts:// (TLS) é o padrão; texto
+ * claro só na bancada loopback explícita e SEM credencial na URL.
+ * Fora do loopback exige mqtts://. Erro ou null se aceitável.
  */
 export function validateBrokerUrl(url: string): string | null {
   let u: URL;
@@ -72,6 +73,9 @@ export function validateBrokerUrl(url: string): string | null {
     return "MQTT_BROKER inválido (URL não reconhecida)";
   }
   if (u.protocol === "mqtts:") return null;
+  if (u.protocol === "mqtt:" && (u.username || u.password)) {
+    return "MQTT_BROKER com credencial em texto claro é recusado: use mqtts:// (TLS) ou bancada loopback sem credencial";
+  }
   if (u.protocol === "mqtt:" && LOOPBACK_HOSTS.has(u.hostname)) return null;
   if (u.protocol === "mqtt:") {
     return "MQTT_BROKER em texto claro fora do loopback é recusado: use mqtts:// (TLS) para broker na rede";

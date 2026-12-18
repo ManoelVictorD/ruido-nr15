@@ -42,10 +42,12 @@ habilitado. A ressalva está no painel, no relatório e em `docs/nr15.md`.
   chão de fábrica, impactos/prensa, sensor desconectado) que publica nos
   **mesmos tópicos MQTT e formatos do firmware** — o painel não sabe a
   diferença entre o simulador e o ESP32 real.
-- **Broker MQTT local** (Mosquitto, Docker): sem nuvem, sem conta. No modo
-  simulador/painel o broker escuta só em `127.0.0.1`; no modo hardware ele
-  escuta na LAN com autenticação + ACL (+ TLS opcional) — são dois modos
-  distintos, ver `docs/architecture.md`.
+- **Broker MQTT local** (Mosquitto, Docker): sem nuvem, sem conta. Padrão
+  seguro (ESP-09): TLS 8883 + autenticação + ACL em `127.0.0.1` para
+  simulador/painel (texto claro anônimo só na bancada explícita
+  `docker-compose.bancada.yml`, insegura e sem credencial); no modo
+  hardware o broker escuta na LAN com a mesma postura — ver
+  `docs/architecture.md`.
 - **Relatório NR-15**: exposição por faixa de nível, Leq, NEN, dose total,
   tabela de limites do Anexo 1 e a ressalva de medição não certificada.
 
@@ -67,14 +69,22 @@ acumular, o estado subir e o relatório em `/api/report?format=html`.
 ### Opção 2 — simulador + painel via MQTT (pipeline completo, sem hardware)
 
 ```bash
-docker compose up -d            # Mosquitto local (127.0.0.1:1883)
+./scripts/gerar-certificados-mqtt.sh        # CA + certificado do broker
+./scripts/gerar-senha-mosquitto.sh painel
+./scripts/gerar-senha-mosquitto.sh simulador
+docker compose up -d                        # Mosquitto TLS (127.0.0.1:8883, auth + ACL)
 cd simulator
 npm ci
-MQTT_BROKER=mqtt://localhost:1883 npm run sim -- --scenario fabrica
+MQTT_BROKER=mqtts://127.0.0.1:8883 MQTT_CA_FILE=../mosquitto/certs/ca.crt MQTT_USER=simulador MQTT_PASS=<senha> npm run sim -- --scenario fabrica
 # em outro terminal:
 cd ../panel
-MQTT_BROKER=mqtt://localhost:1883 npm run dev
+MQTT_BROKER=mqtts://127.0.0.1:8883 MQTT_CA_FILE=../mosquitto/certs/ca.crt MQTT_USER=painel MQTT_PASS=<senha> npm run dev
 ```
+
+Bancada rápida **insegura** (texto claro anônimo só em loopback, sem
+credencial, só simulador — nunca instalação):
+`docker compose -f docker-compose.bancada.yml up -d` e
+`MQTT_BROKER=mqtt://localhost:1883` nos dois comandos acima.
 
 ### Opção 3 — hardware real (ESP32 + MAX9814)
 
@@ -148,16 +158,19 @@ O CI roda tudo isso + Gitleaks (histórico completo) + `npm audit
   Docker o painel escuta em `0.0.0.0` dentro do contêiner: configure
   `PANEL_TOKEN` para comandar fora do loopback e declare os nomes/IPs
   aceitos em `PANEL_ALLOWED_HOSTS` (allowlist de Host/Origin anti-DNS-
-  rebinding; por padrão só `127.0.0.1`/`localhost`/`::1`). MQTT em texto
-  claro (`mqtt://`) só é aceito para broker no loopback; broker na rede
-  exige `mqtts://` (TLS), no painel e no simulador. `/api/health` e logs
+  rebinding; por padrão só `127.0.0.1`/`localhost`/`::1`). MQTT no
+  padrão seguro: `mqtts://` (TLS 8883 + CA via `MQTT_CA_FILE`,
+  fail-closed sem CA) é o padrão; texto claro (`mqtt://`) só na
+  bancada loopback explícita e sem credencial na URL. `/api/health` e logs
   nunca expõem a URL do broker (pode conter credencial).
 - Toda entrada validada (comandos e cenários em allowlist; telemetria
   MQTT validada por tipo/faixa — estado fora da allowlist é descartado;
   relatório HTML com escape).
-- Broker Mosquitto em loopback no modo simulador; na LAN (hardware) exige
-  autenticação + ACL por tópico, com TLS opcional no firmware e parser de
-  comando estrito (ver `mosquitto/acl.example`, `docs/architecture.md` e
+- Broker Mosquitto no padrão seguro (TLS 8883 + autenticação + ACL por
+  tópico) em loopback no modo simulador e na LAN no modo hardware;
+  texto claro anônimo só na bancada explícita. Firmware TLS-obrigatório
+  com parser de comando estrito (ver `mosquitto/acl.example`,
+  `docs/architecture.md` e
   `THREAT-MODEL.md`).
 - Ver `SECURITY.md` (como reportar vulnerabilidade) e `THREAT-MODEL.md`
   (ameaças, controles e o mapa OWASP Top 10:2025).

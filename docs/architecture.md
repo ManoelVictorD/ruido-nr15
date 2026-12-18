@@ -92,20 +92,29 @@ máquina; nenhum dado pessoal é coletado.
 
 ### Dois modos de broker (não confundir)
 
-1. **Simulador/painel na mesma máquina** — o `docker-compose.yml` sobe o
-   Mosquitto só em `127.0.0.1:1883`, anônimo: a autenticação é o loopback.
-   É o modo das opções 1–2 do README. O ESP32 **não** alcança esse broker.
+1. **Simulador/painel na mesma máquina (padrão seguro, ESP-09)** — o
+   `docker-compose.yml` sobe o Mosquitto em `127.0.0.1:8883` com TLS,
+   `allow_anonymous false`, `password_file` + `acl_file`
+   (`mosquitto/acl.example`). Gere CA/certificado e as senhas dos
+   papéis `painel`/`simulador` com `scripts/gerar-certificados-mqtt.sh`
+   e `scripts/gerar-senha-mosquitto.sh`; sem eles o broker não sobe
+   (fail-closed). Painel/simulador usam `mqtts://127.0.0.1:8883` +
+   `MQTT_CA_FILE` + `MQTT_USER`/`MQTT_PASS` (sem CA, recusam conectar).
+   Bancada **insegura** explícita: `docker-compose.bancada.yml` sobe
+   texto claro anônimo só em `127.0.0.1:1883`, sem credencial — só
+   para teste local; o ESP32 **não** alcança loopback e só fala TLS,
+   então comando de bancada nunca chega ao hardware.
 2. **Hardware real (ESP32 na LAN)** — o broker precisa escutar na rede
-   local, e aí anônimo é inaceitável (qualquer aparelho injetaria
-   telemetria falsa e `resetar_dose`). Configure no Mosquitto:
-   `allow_anonymous false`, `password_file` + `acl_file` (exemplo em
-   `mosquitto/acl.example`: firmware só publica telemetria/eventos e
-   escuta comando; painel faz o inverso) e, de preferência, TLS na porta
-   8883. No firmware, preencha `MQTT_USERNAME`/`MQTT_PASSWORD` e
-   `MQTT_USE_TLS 1` + `MQTT_CA_CERT` no `secrets.h` (sem CA o firmware se
-   recusa a conectar). No painel/simulador, a credencial vai na URL:
-   `MQTT_BROKER` montada em pedaços: `mqtts://` + usuário + `:` + senha + `@192.168.0.100:8883` — a URL nunca
-   aparece em `/api/health` nem em log (só host mascarado).
+   local com a **mesma postura**: TLS na 8883, `allow_anonymous false`,
+   `password_file` + `acl_file` (firmware só publica
+   telemetria/eventos e escuta comando; painel faz o inverso) —
+   anônimo/texto claro na LAN permitiria injetar telemetria falsa e
+   `resetar_dose`. No firmware, preencha `MQTT_USERNAME`/`MQTT_PASSWORD`
+   e `MQTT_USE_TLS 1` + `MQTT_CA_CERT` no `secrets.h` (sem CA o
+   firmware se recusa a conectar). No painel/simulador, `MQTT_BROKER`
+   `mqtts://192.168.0.100:8883` + `MQTT_CA_FILE` + `MQTT_USER`/
+   `MQTT_PASS` — credencial nunca em URL em texto claro nem em log
+   (só host mascarado).
 
 ## 3. Decisões (registro)
 
@@ -132,10 +141,11 @@ máquina; nenhum dado pessoal é coletado.
 - **Ruído impulsivo vs contínuo** — a NR-15 trata ruído de impacto no
   Anexo 2 (limite 130 dB(C) de pico). A v1 mede ruído contínuo/intermitente
   (Anexo 1); picos são registrados, mas o relatório não cobre o Anexo 2.
-- **Broker na rede local** — `allow_anonymous` só existe no modo loopback
-  (compose, simulador/painel). No modo hardware o broker escuta na LAN com
-  usuário/senha + ACL por tópico e TLS opcional no firmware (ver "Dois
-  modos de broker" acima); comando MQTT passa por parser JSON estrito.
+- **Broker na rede local** — padrão seguro nos dois modos (TLS 8883 +
+  usuário/senha + ACL por tópico; firmware TLS-obrigatório).
+  `allow_anonymous` só existe na bancada explícita em loopback
+  (`docker-compose.bancada.yml`, insegura, sem credencial, só
+  simulador). Comando MQTT passa por parser JSON estrito.
 - **Dose acumulada em memória** — reiniciar o ESP32 zera a dose do turno;
   o painel mantém o histórico em memória. Persistência em flash é v2.
 

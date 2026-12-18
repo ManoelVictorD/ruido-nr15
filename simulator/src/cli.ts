@@ -6,12 +6,13 @@
  *   npm run sim -- --scenario fabrica  # chão de fábrica
  *   npm run sim -- --scenario pico     # impactos
  *   npm run sim -- --scenario sensor-fault
- *   MQTT_BROKER=mqtt://localhost:1883 npm run sim -- --scenario fabrica
+ *   MQTT_BROKER=mqtts://127.0.0.1:8883 MQTT_CA_FILE=../mosquitto/certs/ca.crt MQTT_USER=simulador MQTT_PASS=... npm run sim -- --scenario fabrica
  *
  * Sem MQTT_BROKER, a telemetria sai no stdout (demonstração sem nada).
  * Com broker, publica em ruido-nr15/telemetria (retain) e escuta
  * ruido-nr15/comando — o painel não sabe a diferença para o ESP32 real.
  */
+import { existsSync, readFileSync } from "node:fs";
 import mqtt from "mqtt";
 import {
   isScenario,
@@ -57,7 +58,20 @@ if (broker) {
     console.error(`ruido-nr15: ${brokerError}`);
     process.exit(2);
   }
-  client = mqtt.connect(broker);
+  const options: mqtt.IClientOptions = {};
+  if (process.env.MQTT_USER) options.username = process.env.MQTT_USER;
+  if (process.env.MQTT_PASS) options.password = process.env.MQTT_PASS;
+  // Padrão seguro (ESP-09): mqtts:// sempre valida a CA local; sem
+  // MQTT_CA_FILE legível, não conecta (fail-closed).
+  if (broker.startsWith("mqtts://")) {
+    const caFile = process.env.MQTT_CA_FILE ?? "";
+    if (!caFile || !existsSync(caFile)) {
+      console.error("ruido-nr15: broker mqtts sem arquivo da CA (MQTT_CA_FILE) — sem conexão (falha fechada)");
+      process.exit(2);
+    }
+    options.ca = readFileSync(caFile);
+  }
+  client = mqtt.connect(broker, options);
   client.on("connect", () => {
     // Log só com host mascarado — a URL pode conter credencial (nunca logar).
     console.log(`ruido-nr15: simulador conectado ao broker ${maskBrokerUrl(broker)} (cenário ${scenario})`);
@@ -82,7 +96,7 @@ if (broker) {
 } else {
   console.log(
     `ruido-nr15: simulador em modo seco (sem broker; cenário ${scenario}). ` +
-      `Defina MQTT_BROKER=mqtt://localhost:1883 para publicar de verdade.`,
+      `Defina MQTT_BROKER=mqtts://127.0.0.1:8883 e MQTT_CA_FILE=../mosquitto/certs/ca.crt para publicar de verdade.`,
   );
 }
 

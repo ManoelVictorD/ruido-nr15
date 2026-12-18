@@ -458,4 +458,7 @@ test("validateBrokerUrl: claro só no loopback, rede exige mqtts", async () => {
   assert.ok(validateBrokerUrl("mqtt://192.168.1.10:1883"));
   assert.equal(validateBrokerUrl("mqtts://192.168.1.10:8883"), null);
   assert.ok(validateBrokerUrl("http://localhost:1883"));
+  // Bancada em claro nunca com credencial real (ESP-09).
+  assert.ok(validateBrokerUrl("mqtt://" + "painel" + ":" + "segredo" + "@localhost:1883"));
+  assert.equal(validateBrokerUrl("mqtts://127.0.0.1:8883"), null);
 });

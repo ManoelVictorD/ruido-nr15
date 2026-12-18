@@ -44,6 +44,9 @@ const DATA_DIR = process.env.RUIDO_NR15_DATA_DIR ?? join(ROOT, "data");
 const EVENTS_FILE = join(DATA_DIR, "events.json");
 
 const BROKER = process.env.MQTT_BROKER ?? "";
+const MQTT_USER = process.env.MQTT_USER ?? "";
+const MQTT_PASS = process.env.MQTT_PASS ?? "";
+const MQTT_CA_FILE = process.env.MQTT_CA_FILE ?? "";
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "127.0.0.1";
 
@@ -729,7 +732,19 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     const mqtt = await import("mqtt").catch(() => null);
     if (mqtt) {
-      mqttClient = mqtt.default.connect(BROKER);
+      const options = {};
+      if (MQTT_USER) options.username = MQTT_USER;
+      if (MQTT_PASS) options.password = MQTT_PASS;
+      // Padrão seguro (ESP-09): mqtts:// sempre valida a CA local;
+      // sem MQTT_CA_FILE legível, não conecta (fail-closed).
+      if (BROKER.startsWith("mqtts://")) {
+        if (!MQTT_CA_FILE || !existsSync(MQTT_CA_FILE)) {
+          console.error("ruido-nr15: broker mqtts sem arquivo da CA (MQTT_CA_FILE) — sem conexão (falha fechada)");
+          process.exit(2);
+        }
+        options.ca = readFileSync(MQTT_CA_FILE);
+      }
+      mqttClient = mqtt.default.connect(BROKER, options);
       mqttClient.on("connect", () =>
         console.log(`ruido-nr15: painel conectado ao broker ${maskBrokerUrl(BROKER)}`),
       );
