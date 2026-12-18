@@ -7,7 +7,7 @@
 // erro genérico sem vazar detalhe (A8).
 //
 // Rodar: `npm test` em panel/ (usa RUIDO_NR15_DATA_DIR temporário).
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -400,13 +400,21 @@ test("execução direta em modo MQTT sobe, fica viva e não vaza credencial", as
   const { dirname } = await import("node:path");
   const panelDir = dirname(dirname(fileURLToPath(import.meta.url)));
   const port = 20000 + Math.floor(Math.random() * 20000);
+  // Padrão seguro (ESP-09): mqtts + CA (arquivo temporário; a conexão
+  // falha no broker inexistente, mas o painel sobe e não vaza credencial).
+  const caDir = mkdtempSync(join(tmpdir(), "ruido-nr15-ca-"));
+  const caFile = join(caDir, "ca.crt");
+  writeFileSync(caFile, "ca-de-teste");
   const child = spawn(process.execPath, ["server/server.mjs"], {
     cwd: panelDir,
     env: {
       ...process.env,
       HOST: "127.0.0.1",
       PORT: String(port),
-      MQTT_BROKER: "mqtt://usuario:" + "segredo" + "@127.0.0.1:1",
+      MQTT_BROKER: "mqtts://127.0.0.1:1",
+      MQTT_CA_FILE: caFile,
+      MQTT_USER: "usuario",
+      MQTT_PASS: "segredo",
       RUIDO_NR15_DATA_DIR: mkdtempSync(join(tmpdir(), "ruido-nr15-test-")),
     },
   });
