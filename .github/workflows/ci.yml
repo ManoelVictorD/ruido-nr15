@@ -146,7 +146,7 @@ jobs:
         run: |
           semgrep --config auto --severity ERROR --error --sarif --output semgrep.sarif .
       - name: Enviar SARIF ao code scanning (A19)
-        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: semgrep.sarif
           category: semgrep
@@ -201,7 +201,7 @@ jobs:
           format: sarif
           output: trivy.sarif
       - name: Enviar SARIF ao code scanning (A19)
-        uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3.39.5
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: trivy.sarif
           category: trivy
