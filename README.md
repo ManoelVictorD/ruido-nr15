@@ -6,6 +6,10 @@
 > entrega um relatório exportável — com um simulador que roda o pipeline
 > inteiro sem comprar hardware.
 
+## Captura de tela
+
+![Captura de tela da interface do projeto](tests/visual-baselines/desktop.png)
+
 ## A dor
 
 A empresa com ambiente ruidoso (indústria, oficina, obra) não mede o ruído
