@@ -97,6 +97,12 @@ static constexpr uint8_t kWindowsPerSecond = 10;
 static constexpr const char* kMqttTopicTelemetry = "ruido-nr15/telemetria";
 static constexpr const char* kMqttTopicEvents = "ruido-nr15/eventos";
 static constexpr const char* kMqttTopicCommand = "ruido-nr15/comando";
+static constexpr const char* kMqttTopicStatus = "ruido-nr15/status";
+// QoS declarado (A127, ESP-09): will e subscribe de comando em QoS 1
+// (pelo menos uma vez); publish do PubSubClient é QoS 0 por limite da
+// biblioteca, compensado pela telemetria periódica retida.
+static constexpr uint8_t kMqttQosWill = 1;
+static constexpr uint8_t kMqttQosSubscribe = 1;
 
 // Só existe cliente TLS neste firmware (A62): WiFiClient (texto claro)
 // nem é incluído; sem CA/credencial, ensureMqtt() recusa conectar.
@@ -176,9 +182,14 @@ static void ensureMqtt() {
   // Autenticação obrigatória (A62): sem usuário/senha não conecta —
   // nunca anônimo, o broker do ESP32 está na LAN, não em loopback.
   if (strlen(MQTT_USERNAME) == 0 || strlen(MQTT_PASSWORD) == 0) return;
-  const bool ok = mqtt.connect("ruido-nr15-esp32", MQTT_USERNAME, MQTT_PASSWORD);
+  // LWT (A127, ESP-09): queda do aparelho vira "offline" retido no
+  // broker; ao conectar, "online" retido substitui.
+  const bool ok = mqtt.connect("ruido-nr15-esp32", MQTT_USERNAME,
+                               MQTT_PASSWORD, kMqttTopicStatus,
+                               kMqttQosWill, true, "offline");
   if (ok) {
-    mqtt.subscribe(kMqttTopicCommand);
+    mqtt.publish(kMqttTopicStatus, "online", true);
+    mqtt.subscribe(kMqttTopicCommand, kMqttQosSubscribe);
   }
 }
 
