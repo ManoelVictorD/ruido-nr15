@@ -11,15 +11,15 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const CFG = {"repo": "ruido-nr15", "rootRel": "../..", "html": "panel/index.html", "cssFiles": ["panel/elevacao-a11y.css", "panel/server/report.css", "panel/src/styles.css"], "dataFiles": [], "storageKeys": ["ruido-panel-token"], "sw": [], "manifest": [], "enginesNode": null, "snapshotFile": null, "budgetGzip": 0};
+const CFG: { repo: string; rootRel: string; html: string | null; cssFiles: string[]; dataFiles: string[]; storageKeys: string[]; sw: string[]; manifest: string[]; enginesNode: string | null | undefined; snapshotFile: string | null; budgetGzip: number } = {"repo": "ruido-nr15", "rootRel": "../..", "html": "panel/index.html", "cssFiles": ["panel/elevacao-a11y.css", "panel/server/report.css", "panel/src/styles.css"], "dataFiles": [], "storageKeys": ["ruido-panel-token"], "sw": [], "manifest": [], "enginesNode": null, "snapshotFile": null, "budgetGzip": 0};
 const ROOT = process.env.ESP14_ROOT
   ? resolve(process.env.ESP14_ROOT)
   : resolve(dirname(fileURLToPath(import.meta.url)), CFG.rootRel);
-const ler = (rel) => readFileSync(join(ROOT, rel), "utf8");
-const existe = (rel) => existsSync(join(ROOT, rel));
+const ler = (rel: string) => readFileSync(join(ROOT, rel), "utf8");
+const existe = (rel: string) => existsSync(join(ROOT, rel));
 const html = CFG.html && existe(CFG.html) ? ler(CFG.html) : "";
 const css = CFG.cssFiles.filter(existe).map(ler).join("\n");
-function arquivos(dir, exts, acc = []) {
+function arquivos(dir: string, exts: string[], acc: string[] = []) {
   const abs = join(ROOT, dir);
   if (!existsSync(abs)) return acc;
   for (const nome of readdirSync(abs)) {
@@ -38,7 +38,7 @@ const codigo = arquivos("", [".js", ".mjs", ".ts", ".tsx"])
   .map((f) => { try { return ler(f); } catch { return ""; } })
   .join("\n");
 // PRNG com semente fixa: a mesma semente reexecuta a mesma falha (A159).
-function rng(semente) {
+function rng(semente: number) {
   let a = semente >>> 0;
   return () => {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -58,12 +58,12 @@ describe("ESP-14 carga/estresse/soak/spike sobre o artefato servido", () => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(corpo);
     });
-    await new Promise((r) => servidor.listen(0, "127.0.0.1", r));
-    base = `http://127.0.0.1:${(servidor.address() as { port: number }).port}`;
+    await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
+    base = `http://127.0.0.1:${String((servidor.address() as { port: number }).port)}`;
   });
-  afterAll(async () => { await new Promise((r) => servidor.close(r)); });
-  async function rajada(total, concorrencia) {
-    const tempos = []; let erros = 0; let proximo = 0;
+  afterAll(async () => { await new Promise<void>((r) => servidor.close(() => r())); });
+  async function rajada(total: number, concorrencia: number) {
+    const tempos: number[] = []; let erros = 0; let proximo = 0;
     async function trabalhador() {
       while (proximo < total) {
         proximo += 1;
@@ -182,8 +182,10 @@ describe("ESP-14 migracao/dados", () => {
     const loja = new Map();
     for (const chave of CFG.storageKeys) loja.set(chave, "{corrompido");
     for (const chave of CFG.storageKeys) {
-      let valor = null;
-      try { valor = JSON.parse(loja.get(chave)); } catch { valor = null; }
+      const valor = (() => {
+        try { return JSON.parse(loja.get(chave) ?? "null"); }
+        catch { return null; }
+      })();
       expect(valor).toBeNull();
     }
     if (CFG.storageKeys.length > 0) {
@@ -210,18 +212,18 @@ describe("ESP-14 backup/restore", () => {
 describe("ESP-14 caos/resiliencia", () => {
   itLongo("servidor que trava: cliente com timeout falha rapido e se recupera", async () => {
     let travar = true;
-    const servidor = createServer((req, res) => {
+    const servidor = createServer((_req, res) => {
       if (travar) return; // nunca responde: injecao de falha
       res.writeHead(200); res.end("ok");
     });
-    await new Promise((r) => servidor.listen(0, "127.0.0.1", r));
-    const url = `http://127.0.0.1:${(servidor.address() as { port: number }).port}/`;
+    await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", r));
+    const url = `http://127.0.0.1:${String((servidor.address() as { port: number }).port)}/`;
     await expect(fetch(url, { signal: AbortSignal.timeout(300) })).rejects.toThrow();
     travar = false;
     const resp = await fetch(url, { signal: AbortSignal.timeout(5000) });
     expect(resp.status).toBe(200);
     servidor.closeAllConnections?.();
-    await new Promise((r) => servidor.close(r));
+    await new Promise<void>((r) => servidor.close(() => r()));
   });
   it("codigo trata timeout/abort ou fallback de rede", () => {
     expect(/AbortController|AbortSignal|timeout|retry|fallback|catch/i.test(codigo)).toBe(true);
@@ -267,4 +269,4 @@ describe("ESP-14 i18n pt-BR", () => {
   });
 });
 
-void [html, css, codigo, rng];
+export const __esp14 = [html, css, codigo, rng];
