@@ -31,7 +31,7 @@ evidência (`scripts/qa-visual.mjs` + baselines em
 | ESP-06 Dados/BI | PASSA | repertório: arsenal de referências + baseline A1–A110; método: modelagem, frescor e qualidade dos dados exibidos; critério verificável executado nesta passada | testes de dados/frescor existentes; domínio: ruído ocupacional NR-15 com telemetria |
 | ESP-07 Mobile | PASSA | repertório: arsenal de referências + baseline A1–A110; método: touch e layout 390 sem overflow; critério verificável executado nesta passada | screenshot mobile + overflow=0; domínio: ruído ocupacional NR-15 com telemetria |
 | ESP-08 Desktop | N/A — superfície inexistente: sem app desktop (painel web + firmware) | método da disciplina registrado; sem superfície, sem veredito inventado | — |
-| ESP-09 IoT/embarcado | PASSA | repertório: arsenal de referências + baseline A1–A110; método: firmware, HIL, memória/energia quando há hardware; critério verificável executado nesta passada | testes de firmware/simulador; domínio: ruído ocupacional NR-15 com telemetria |
+| ESP-09 IoT/embarcado | PARCIAL | repertório: arsenal de referências + baseline A1–A110; método: firmware, HIL, memória/energia quando há hardware; critério verificável executado nesta passada | testes de firmware/simulador; domínio: ruído ocupacional NR-15 com telemetria |
 | ESP-10 Cloud/DevOps/SRE | PASSA | repertório: arsenal de referências + baseline A1–A110; método: CI/CD, custo zero, SLO de pipeline; critério verificável executado nesta passada | workflows do HEAD verdes; domínio: ruído ocupacional NR-15 com telemetria |
 | ESP-11 Segurança ofensiva | PASSA | repertório: arsenal de referências + baseline A1–A110; método: abuse cases e adversarial; critério verificável executado nesta passada | TESTE-ADVERSARIO/adversarial da suíte; domínio: ruído ocupacional NR-15 com telemetria |
 | ESP-12 Segurança defensiva/AppSec | PASSA | repertório: arsenal de referências + baseline A1–A110; método: SAST/DAST/SCA, hardening, CSP; critério verificável executado nesta passada | CodeQL + workflows de segurança; domínio: ruído ocupacional NR-15 com telemetria |
@@ -135,3 +135,7 @@ Abertos nomeados, sem fingir bancada que nao existe:
   liberando comando ou segredo somente apos a atestacao.
 - HIL e bancada real: aberto. Os testes desta passada sao de host
   (Unity nativo no CI); nenhum aparelho fisico foi exercitado.
+
+## Correção de rótulo em 2026-12-21 (verificação cética independente)
+
+O veredito ESP-09 sai de PASSA para PARCIAL. Aplicados e testados em host: watchdog, LWT onde há MQTT, lógica de anti-rollback (hoje só detecção e registro na partida, sem recusar a instalação) e protocolo de atestação de software (sem verificador em produção liberando comando ou segredo). Abertos de núcleo nomeados: OTA assinado A/B com verificação no aparelho, secure boot em hardware (eFuse e flash encryption em aparelho real), raiz de atestação em hardware onde aplicável (elemento seguro ou eFuse com chave não extraível) e HIL/bancada real com aparelho físico exercitado. Dono: passadas ESP-09 dos especialistas; prazo de revisão: 2026-12-28, com o que depender de aparelho físico reavaliado e registrado nessa data. Nenhum código foi alterado nesta correção, só o rótulo honesto.
