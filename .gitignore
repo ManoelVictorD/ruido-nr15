@@ -43,3 +43,6 @@ Thumbs.db
 .idea/
 *.swp
 visual-actual/
+.esp09-verificador-estado.json
+*.ota
+secure_boot_signing_key.pem
