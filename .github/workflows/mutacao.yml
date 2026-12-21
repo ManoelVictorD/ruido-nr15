@@ -27,6 +27,7 @@ jobs:
         with:
           node-version: 24.24.0
           cache: npm
+          cache-dependency-path: simulator/package-lock.json
       - run: npm --prefix simulator ci
       - name: Mutação dirigida (break 100%)
         run: node scripts/mutation-check.mjs
