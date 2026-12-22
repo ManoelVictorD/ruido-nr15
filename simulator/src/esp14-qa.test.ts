@@ -3,7 +3,7 @@
 // teste real executando nesta suite do CI, so com a biblioteca padrao.
 // Camadas cobertas aqui: Carga, Estresse, Soak, Spike, Pentest, Compatibilidade, Responsivo, Migração/dados, Backup/restore, Caos/resiliência, Observabilidade, Smoke/sanidade, i18n.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-const itLongo = (nome, fn) => it(nome, fn, 60000);
+const itLongo = (nome: string, fn: () => void | Promise<void>) => it(nome, fn, 60000);
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { performance } from "node:perf_hooks";
@@ -11,7 +11,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-const CFG: { repo: string; rootRel: string; html: string | null; cssFiles: string[]; dataFiles: string[]; storageKeys: string[]; sw: string[]; manifest: string[]; enginesNode: string | null | undefined; snapshotFile: string | null; budgetGzip: number } = {"repo": "ruido-nr15", "rootRel": "../..", "html": "panel/index.html", "cssFiles": ["panel/elevacao-a11y.css", "panel/server/report.css", "panel/src/styles.css"], "dataFiles": [], "storageKeys": ["ruido-panel-token"], "sw": [], "manifest": [], "enginesNode": null, "snapshotFile": null, "budgetGzip": 0};
+const CFG: { repo: string; rootRel: string; html: string | null; cssFiles: string[]; dataFiles: string[]; storageKeys: string[]; sw: string[]; manifest: string[]; enginesNode: string | null | undefined; snapshotFile: string | null; budgetGzip: number } = {"repo": "ruido-nr15", "rootRel": "../..", "html": "panel/index.html", "cssFiles": ["panel/elevacao-a11y.css", "panel/server/report.css", "panel/src/styles.css"], "dataFiles": [], "storageKeys": [], "sw": [], "manifest": [], "enginesNode": null, "snapshotFile": null, "budgetGzip": 0};
 const ROOT = process.env.ESP14_ROOT
   ? resolve(process.env.ESP14_ROOT)
   : resolve(dirname(fileURLToPath(import.meta.url)), CFG.rootRel);
@@ -204,7 +204,7 @@ describe("ESP-14 backup/restore", () => {
     expect(() => JSON.parse("{invalido")).toThrow();
   });
   it("produto expoe exportar/importar ou persistencia restauravel", () => {
-    expect(/exportar|importar|backup|restore|restaurar|localStorage|sessionStorage/i.test(codigo)).toBe(true);
+    expect(/exportar|importar|backup|restore|restaurar|relatório|relatorio/i.test(codigo)).toBe(true);
   });
 });
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Estado = "normal" | "atencao" | "alerta" | "critico" | "falha";
 
@@ -125,6 +125,8 @@ export default function App() {
   const [scenario, setScenario] = useState<Scenario | null>("fabrica");
   const [msg, setMsg] = useState("");
   const [loading, setLoading] = useState(false);
+  // Token do painel só em memória (ESP-08/13): nunca em storage em claro.
+  const panelToken = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -153,7 +155,7 @@ export default function App() {
     setLoading(true);
     setMsg("");
     try {
-      // Se o servidor exige PANEL_TOKEN, pede uma vez e guarda na sessão.
+      // Se o servidor exige PANEL_TOKEN, pede uma vez e guarda só em memória.
       const send = (token: string | null) =>
         fetch("/api/command", {
           method: "POST",
@@ -163,11 +165,11 @@ export default function App() {
           },
           body: JSON.stringify({ acao, valor }),
         });
-      let r = await send(sessionStorage.getItem("ruido-panel-token"));
+      let r = await send(panelToken.current);
       if (r.status === 401) {
         const token = window.prompt("Token do painel (PANEL_TOKEN):");
         if (token) {
-          sessionStorage.setItem("ruido-panel-token", token);
+          panelToken.current = token;
           r = await send(token);
         }
       }
