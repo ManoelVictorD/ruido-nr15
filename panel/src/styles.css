@@ -225,3 +225,48 @@ button.active { background: var(--graphite); border-color: var(--red); color: #f
   color: var(--muted);
   font-size: 0.85rem;
 }
+
+/* Cores forcadas (ESP-16, 2026-12-23): normal, atencao, alerta, critico e falha, e a dose, nao dependem so da cor do ponto.
+   A paleta autoral sai e entram cores do sistema; estado e foco
+   nunca dependem so de cor ou sombra, e o ajuste de cor forcada
+   nunca e desligado. */
+@media (forced-colors: active) {
+  body { background: Canvas; color: CanvasText; }
+  a { color: LinkText; text-decoration: underline; }
+  button, [role="button"] { background: ButtonFace; color: ButtonText;
+    border: 1px solid ButtonText; box-shadow: none; }
+  button:disabled, [aria-disabled="true"] { color: GrayText;
+    border-color: GrayText; }
+  input, select, textarea { background: Field; color: FieldText;
+    border: 1px solid ButtonText; }
+  input[type="checkbox"], input[type="radio"], input[type="range"] {
+    accent-color: Highlight; }
+  :focus-visible { outline: 3px solid Highlight; outline-offset: 2px; }
+  [aria-selected="true"], [aria-pressed="true"], [aria-current] {
+    outline: 2px solid Highlight; outline-offset: 1px; }
+  .skip-link { background: Canvas; color: LinkText;
+    border: 2px solid Highlight; }
+  ::selection { background: Highlight; color: HighlightText; }
+  mark { background: Highlight; color: HighlightText; }
+  .hazard { border-bottom: thick double CanvasText; }
+  .state-badge { border: 1px solid CanvasText; }
+  .state-badge .dot { background: CanvasText;
+    border: 1px solid CanvasText; }
+  .state-normal .dot { background: CanvasText; }
+  .state-atencao .dot { background: GrayText; border-style: dashed; }
+  .state-alerta { border: 2px dashed Highlight; }
+  .state-alerta .dot { background: GrayText;
+    outline: 2px dashed Highlight; outline-offset: 1px; }
+  .state-critico { border: 3px double Highlight; }
+  .state-critico .dot, .state-falha .dot { background: Highlight;
+    outline: 2px solid Highlight; outline-offset: 1px; }
+  .dose-ok { border: 1px solid CanvasText; }
+  .dose-alerta { border: 2px dashed Highlight; }
+  .dose-critico { border: 3px double Highlight;
+    text-decoration: underline; }
+  .dose-fill-svg.dose-ok { fill: CanvasText; }
+  .dose-fill-svg.dose-alerta { fill: GrayText; }
+  .dose-fill-svg.dose-critico { fill: Highlight; }
+  button.active { background: Highlight; color: HighlightText;
+    border: 2px solid Highlight; }
+}
