@@ -11,7 +11,7 @@ describe('estados da UI — carregando, vazio e erro', () => {
   it('carregando: sem telemetria anuncia role=status/aria-busy', () => {
     assert.match(app, /Carregando a telemetria/);
     assert.match(app, /role="status" aria-busy="true"/);
-    assert.match(app, /Sem dados — aguardando sensor ou simulador/);
+    assert.match(app, /Sem dados, aguardando sensor ou simulador/);
   });
 
   it('vazio: nenhum evento ainda é estado explícito', () => {

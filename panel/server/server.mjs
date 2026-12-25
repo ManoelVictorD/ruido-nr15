@@ -53,9 +53,9 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const VALID_ACTIONS = new Set(["silenciar", "resetar_dose", "cenario"]);
 const SCENARIOS = ["escritorio", "fabrica", "pico", "sensor-fault"];
 const SCENARIO_LABEL = {
-  escritorio: "Escritório (50–60 dB estimados)",
-  fabrica: "Chão de fábrica (85–92 dB estimados)",
-  pico: "Impactos / prensa (picos 105–112 dB estimados)",
+  escritorio: "Escritório (50 a 60 dB estimados)",
+  fabrica: "Chão de fábrica (85 a 92 dB estimados)",
+  pico: "Impactos / prensa (picos 105 a 112 dB estimados)",
   "sensor-fault": "Sensor desconectado (falha)",
 };
 
@@ -340,7 +340,7 @@ export function createServer({
       if (isProhibitedLevel(db)) {
         if (!demoPeakAbove115) {
           demoPeakAbove115 = true;
-          addEvent("pico", `pico acima de 115 dB (estimado, sem ponderação A): ${db} dB — exposição não permitida sem proteção (NR-15)`);
+          addEvent("pico", `pico acima de 115 dB (estimado, sem ponderação A): ${db} dB, exposição não permitida sem proteção (NR-15)`);
         }
       } else {
         demoPeakAbove115 = false;
@@ -516,27 +516,27 @@ export function createServer({
     const faixaRows = report.faixas
       .map(
         (f) =>
-          `<tr><td>${f.level.toFixed(1)} dB (est.)</td><td>${f.minutes.toFixed(2)} min</td><td>${f.proibido ? "não permitido (&gt; 115 dB)" : f.allowed !== null ? `${f.allowed} min` : "—"}</td><td>${f.dose.toFixed(2)}%</td></tr>`,
+          `<tr><td>${f.level.toFixed(1)} dB (est.)</td><td>${f.minutes.toFixed(2)} min</td><td>${f.proibido ? "não permitido (&gt; 115 dB)" : f.allowed !== null ? `${f.allowed} min` : "-"}</td><td>${f.dose.toFixed(2)}%</td></tr>`,
       )
       .join("");
     const tabelaNr15 = NR15_TABLE.map(
       ([l, t]) => `<tr><td>${l} dB(A)</td><td>${t} min</td></tr>`,
     ).join("");
-    return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório NR-15 — ruido-nr15</title><link rel="stylesheet" href="/api/report.css"></head><body>
-<h1>Relatório de dose de ruído — NR-15 (Anexo 1)</h1>
+    return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório NR-15: ruido-nr15</title><link rel="stylesheet" href="/api/report.css"></head><body>
+<h1>Relatório de dose de ruído: NR-15 (Anexo 1)</h1>
 <p>Gerado em ${report.gerado_em} · projeto ruido-nr15</p>
-<p><strong>Janela real das amostras retidas:</strong> ${report.janela_inicio ?? "—"} → ${report.janela_fim ?? "—"} (${report.janela_segundos} s representados, ${report.amostras} amostras; o histórico em memória guarda no máximo ${report.historico_max_amostras} amostras — esta janela NÃO é o turno inteiro). A dose usa o intervalo real entre amostras. Níveis medidos em dB estimados, <strong>sem ponderação A</strong> (o sensor não tem filtro A); os limites da tabela abaixo são os dB(A) da NR-15.</p>
-<p><strong>Leq da janela:</strong> ${report.leq_periodo === null ? "—" : `${report.leq_periodo.toFixed(1)} dB (est.)`} ·
-<strong>NEN:</strong> ${report.nen_db === null ? "—" : `${report.nen_db} dB (est.)`} ·
+<p><strong>Janela real das amostras retidas:</strong> ${report.janela_inicio ?? "-"} → ${report.janela_fim ?? "-"} (${report.janela_segundos} s representados, ${report.amostras} amostras; o histórico em memória guarda no máximo ${report.historico_max_amostras} amostras, esta janela NÃO é o turno inteiro). A dose usa o intervalo real entre amostras. Níveis medidos em dB estimados, <strong>sem ponderação A</strong> (o sensor não tem filtro A); os limites da tabela abaixo são os dB(A) da NR-15.</p>
+<p><strong>Leq da janela:</strong> ${report.leq_periodo === null ? "-" : `${report.leq_periodo.toFixed(1)} dB (est.)`} ·
+<strong>NEN:</strong> ${report.nen_db === null ? "-" : `${report.nen_db} dB (est.)`} ·
 <strong>Dose total da janela:</strong> ${report.dose_total_pct.toFixed(2)}% ·
-<strong>Pico máximo:</strong> ${report.pico_max_db === null ? "—" : `${report.pico_max_db.toFixed(1)} dB (est.)`} ·
+<strong>Pico máximo:</strong> ${report.pico_max_db === null ? "-" : `${report.pico_max_db.toFixed(1)} dB (est.)`} ·
 <strong>Estado:</strong> ${escapeHtml(report.estado)}</p>
-<p class="${report.conforme ? "ok" : "bad"}">${report.nivel_proibido ? "NÃO CONFORME — houve nível acima de 115 dB na janela: exposição não permitida sem proteção adequada (NR-15), qualquer que seja a dose acumulada." : report.conforme ? "DENTRO DO LIMITE — dose abaixo de 100% na janela medida." : "ACIMA DO LIMITE — dose ≥ 100%: exposição acima do permitido pela NR-15 na janela medida."}</p>
+<p class="${report.conforme ? "ok" : "bad"}">${report.nivel_proibido ? "NÃO CONFORME, houve nível acima de 115 dB na janela: exposição não permitida sem proteção adequada (NR-15), qualquer que seja a dose acumulada." : report.conforme ? "DENTRO DO LIMITE, dose abaixo de 100% na janela medida." : "ACIMA DO LIMITE, dose ≥ 100%: exposição acima do permitido pela NR-15 na janela medida."}</p>
 <h2>Exposição por faixa de nível</h2>
 <table><tr><th>Nível</th><th>Tempo</th><th>Máx. permitido (NR-15)</th><th>Dose parcial</th></tr>${faixaRows || '<tr><td colspan="4">Sem amostras ainda.</td></tr>'}</table>
-<h2>Limites de tolerância — NR-15, Anexo 1</h2>
+<h2>Limites de tolerância: NR-15, Anexo 1</h2>
 <table><tr><th>Nível de ruído</th><th>Tempo máximo diário</th></tr>${tabelaNr15}</table>
-<div class="aviso"><strong>RESSALVA — LEIA ANTES DE USAR ESTE RELATÓRIO:</strong> este relatório é gerado a partir de um sensor caseiro (microfone MAX9814 + ESP32, sem calibração rastreável). Ele é um <strong>auxílio indicativo</strong> para gestão preventiva de ruído e <strong>NÃO substitui a medição certificada</strong> (dosímetro calibrado, conforme NHO-01) para fins legais, laudos, perícias ou comprovação de conformidade. Para qualquer decisão legal, contrate medição com equipamento calibrado e profissional habilitado.</div>
+<div class="aviso"><strong>RESSALVA, LEIA ANTES DE USAR ESTE RELATÓRIO:</strong> este relatório é gerado a partir de um sensor caseiro (microfone MAX9814 + ESP32, sem calibração rastreável). Ele é um <strong>auxílio indicativo</strong> para gestão preventiva de ruído e <strong>NÃO substitui a medição certificada</strong> (dosímetro calibrado, conforme NHO-01) para fins legais, laudos, perícias ou comprovação de conformidade. Para qualquer decisão legal, contrate medição com equipamento calibrado e profissional habilitado.</div>
 </body></html>`;
   }
 
@@ -698,7 +698,7 @@ export function createServer({
     });
   } else {
     app.get("/", async () => ({
-      aviso: "painel React ainda não compilado — rode `npm run build` em panel/",
+      aviso: "painel React ainda não compilado, rode `npm run build` em panel/",
       api: ["/api/health", "/api/state", "/api/events", "/api/history", "/api/report?format=html"],
     }));
   }
@@ -739,7 +739,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       // sem MQTT_CA_FILE legível, não conecta (fail-closed).
       if (BROKER.startsWith("mqtts://")) {
         if (!MQTT_CA_FILE || !existsSync(MQTT_CA_FILE)) {
-          console.error("ruido-nr15: broker mqtts sem arquivo da CA (MQTT_CA_FILE) — sem conexão (falha fechada)");
+          console.error("ruido-nr15: broker mqtts sem arquivo da CA (MQTT_CA_FILE), sem conexão (falha fechada)");
           process.exit(2);
         }
         options.ca = readFileSync(MQTT_CA_FILE);
@@ -752,17 +752,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         console.error("MQTT:", String(err.message).replaceAll(BROKER, maskBrokerUrl(BROKER))),
       );
     } else {
-      console.warn("ruido-nr15: pacote mqtt não instalado no painel — modo demonstração");
+      console.warn("ruido-nr15: pacote mqtt não instalado no painel, modo demonstração");
     }
   }
   const server = createServer({ mqttClient, demo: !mqttClient });
   if (!isLoopbackIp(HOST) && HOST !== "localhost" && !process.env.PANEL_TOKEN) {
     console.warn(
-      "ruido-nr15: HOST fora de loopback sem PANEL_TOKEN — comandos serão recusados fora do loopback. Configure PANEL_TOKEN para comandar pela rede.",
+      "ruido-nr15: HOST fora de loopback sem PANEL_TOKEN, comandos serão recusados fora do loopback. Configure PANEL_TOKEN para comandar pela rede.",
     );
   }
   await server.app.listen({ port: PORT, host: HOST });
   console.log(
-    `ruido-nr15: painel em http://${HOST}:${PORT} (${mqttClient ? "modo MQTT" : "modo demonstração — sensor virtual"})`,
+    `ruido-nr15: painel em http://${HOST}:${PORT} (${mqttClient ? "modo MQTT" : "modo demonstração, sensor virtual"})`,
   );
 }

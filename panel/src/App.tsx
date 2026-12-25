@@ -24,9 +24,9 @@ type Scenario = "escritorio" | "fabrica" | "pico" | "sensor-fault";
 
 const STATE_LABEL: Record<Estado, string> = {
   normal: "Normal",
-  atencao: "Atenção — nível de ação",
-  alerta: "Alerta — acima do limite de 8 h",
-  critico: "CRÍTICO — limite ultrapassado",
+  atencao: "Atenção, nível de ação",
+  alerta: "Alerta, acima do limite de 8 h",
+  critico: "CRÍTICO, limite ultrapassado",
   falha: "Falha no sensor",
 };
 
@@ -46,7 +46,7 @@ function formatTime(iso: string): string {
 }
 
 function formatMinutes(min: number | null): string {
-  if (min === null || min === undefined) return "—";
+  if (min === null || min === undefined) return "-";
   if (min === 0) return "0 min";
   if (min < 60) return `${Math.round(min)} min`;
   const h = Math.floor(min / 60);
@@ -110,7 +110,7 @@ function HistoryChart({ points }: { points: Array<number | null> }) {
     <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" className="chart" role="img" aria-label="histórico de nível de ruído">
       <line x1="0" y1={y85} x2={w} y2={y85} stroke="#d97706" strokeWidth="1" strokeDasharray="6 4" />
       <line x1="0" y1={y90} x2={w} y2={y90} stroke="#ef4444" strokeWidth="1" strokeDasharray="6 4" />
-      <text x="6" y={y85 + 14} className="chart-label">85 dB(A) — limite NR-15 (8 h)</text>
+      <text x="6" y={y85 + 14} className="chart-label">85 dB(A), limite NR-15 (8 h)</text>
       <text x={w - 6} y={y90 - 4} textAnchor="end" className="chart-label">90 dB(A)</text>
       <path d={d} fill="none" stroke="#292524" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     </svg>
@@ -191,8 +191,8 @@ export default function App() {
   const estadoLabel =
     estado === "critico"
       ? dose >= 100
-        ? "CRÍTICO — dose acima do limite"
-        : "CRÍTICO — nível acima de 90 dB (est.)"
+        ? "CRÍTICO, dose acima do limite"
+        : "CRÍTICO, nível acima de 90 dB (est.)"
       : STATE_LABEL[estado];
   const doseClass = dose >= 100 ? "dose-critico" : dose >= 50 ? "dose-alerta" : "dose-ok";
   const dbPoints = history.map((h) => h.db_a);
@@ -201,9 +201,9 @@ export default function App() {
     <div className="page">
       <div className="hazard" aria-hidden="true" />
       <div className="disclaimer" role="alert">
-        <strong>MEDIÇÃO INDICATIVA — NÃO É DOSÍMETRO CERTIFICADO.</strong> Este painel mostra a
+        <strong>MEDIÇÃO INDICATIVA, NÃO É DOSÍMETRO CERTIFICADO.</strong> Este painel mostra a
         dose de ruído medida por um sensor caseiro (microfone + ESP32, sem calibração
-        rastreável e <strong>sem filtro de ponderação A</strong> — os valores são dB
+        rastreável e <strong>sem filtro de ponderação A</strong>, os valores são dB
         estimados, não dB(A) medidos). O relatório é um <strong>auxílio indicativo</strong> e{" "}
         <strong>não substitui a medição certificada</strong> (dosímetro calibrado, NHO-01)
         para fins legais, laudos ou perícias.
@@ -224,7 +224,7 @@ export default function App() {
         </div>
         <div className={`state-badge state-${estado}`}>
           <span className="dot" />
-          {hasData ? estadoLabel : "Sem dados — aguardando sensor ou simulador"}
+          {hasData ? estadoLabel : "Sem dados, aguardando sensor ou simulador"}
         </div>
       </header>
 
@@ -235,8 +235,8 @@ export default function App() {
       )}
       <div className="mode-line">
         <span>Modo: <strong>{mode === "mqtt" ? "MQTT (ESP32 / simulador)" : "Demonstração (sensor virtual)"}</strong></span>
-        <span>Cenário: <strong>{scenario ? SCENARIO_LABEL[scenario] : "— (hardware real)"}</strong></span>
-        <span>Última leitura: <strong>{telemetry ? formatTime(telemetry.ts) : "—"}</strong></span>
+        <span>Cenário: <strong>{scenario ? SCENARIO_LABEL[scenario] : "- (hardware real)"}</strong></span>
+        <span>Última leitura: <strong>{telemetry ? formatTime(telemetry.ts) : "-"}</strong></span>
       </div>
 
       <main className="grid">
@@ -244,12 +244,12 @@ export default function App() {
           <h2>Nível instantâneo</h2>
           <Gauge value={telemetry?.db_a ?? null} />
           <div className="big-db">
-            {telemetry?.db_a === null || telemetry?.db_a === undefined ? "—" : telemetry.db_a.toFixed(1)}
+            {telemetry?.db_a === null || telemetry?.db_a === undefined ? "-" : telemetry.db_a.toFixed(1)}
             <span className="unit"> dB (est.)</span>
           </div>
           <div className="kv">
-            <div><span>Leq (1 min)</span><strong>{telemetry?.leq_1min == null ? "—" : `${telemetry.leq_1min.toFixed(1)} dB (est.)`}</strong></div>
-            <div><span>NEN (jornada)</span><strong>{telemetry?.nen_db == null ? "—" : `${telemetry.nen_db.toFixed(1)} dB (est.)`}</strong></div>
+            <div><span>Leq (1 min)</span><strong>{telemetry?.leq_1min == null ? "-" : `${telemetry.leq_1min.toFixed(1)} dB (est.)`}</strong></div>
+            <div><span>NEN (jornada)</span><strong>{telemetry?.nen_db == null ? "-" : `${telemetry.nen_db.toFixed(1)} dB (est.)`}</strong></div>
             <div><span>Limite 8 h (NR-15)</span><strong>85 dB(A)</strong></div>
           </div>
         </section>
@@ -273,16 +273,16 @@ export default function App() {
         </section>
 
         <section className="card card-chart">
-          <h2>Histórico — nível de ruído</h2>
+          <h2>Histórico: nível de ruído</h2>
           <HistoryChart points={dbPoints} />
           <div className="kv">
             <div><span>Amostras</span><strong>{history.length}</strong></div>
-            <div><span>Máximo do período</span><strong>{dbPoints.filter((p): p is number => p !== null).length ? `${Math.max(...dbPoints.filter((p): p is number => p !== null)).toFixed(1)} dB (est.)` : "—"}</strong></div>
+            <div><span>Máximo do período</span><strong>{dbPoints.filter((p): p is number => p !== null).length ? `${Math.max(...dbPoints.filter((p): p is number => p !== null)).toFixed(1)} dB (est.)` : "-"}</strong></div>
           </div>
         </section>
 
         <section className="card card-scenarios">
-          <h2>Simulador — cenário</h2>
+          <h2>Simulador: cenário</h2>
           <p className="hint">Troca o sensor virtual (demonstração) ou envia o comando ao simulador via MQTT.</p>
           <div className="scenario-buttons">
             {(Object.keys(SCENARIO_LABEL) as Scenario[]).map((s) => (
@@ -296,7 +296,7 @@ export default function App() {
 
         <section className="card card-report">
           <h2>Relatório NR-15</h2>
-          <p className="hint">Relatório da janela de amostras retidas (início/fim rotulados no relatório): exposição por faixa, Leq, NEN, dose total e a tabela de limites do Anexo 1 — com a ressalva de medição não certificada.</p>
+          <p className="hint">Relatório da janela de amostras retidas (início/fim rotulados no relatório): exposição por faixa, Leq, NEN, dose total e a tabela de limites do Anexo 1, com a ressalva de medição não certificada.</p>
           <div className="report-buttons">
             <a className="btn" href="/api/report?format=html" target="_blank" rel="noreferrer">Abrir relatório (HTML)</a>
             <a className="btn" href="/api/report?format=csv" download>Baixar CSV</a>
