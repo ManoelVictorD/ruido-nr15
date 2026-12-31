@@ -24,5 +24,8 @@
     "test:mutation": "node ../scripts/mutation-check.mjs"
   },
   "type": "module",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "overrides": {
+    "ws": "^8.23.4"
+  }
 }
