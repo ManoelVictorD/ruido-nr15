@@ -7,3 +7,14 @@
 - **Recuperação:** rollback pela release anterior (docs/ROLLBACK.md);
   dado local do usuário não é tocado pela recuperação.
 - **Revisão:** SLO e orçamento revistos a cada rotação de especialistas.
+
+## Caixa-preta e caixa-branca em 31/12/2026
+
+Referência: Google SRE Book, capítulo Monitoring Distributed
+Systems. Sintoma caixa-preta deste produto: o painel mostrar estado, histórico e relatório para quem acompanha a medição. Sinal
+caixa-branca correspondente: a telemetria MQTT, a dose acumulada e os eventos registrados pelo servidor do painel. Chamado imediato só quando o
+sintoma atinge quem usa ou quando a causa iminente está nomeada e
+bem definida; detalhe interno sem sintoma vai para painel e
+registro de investigação, sem chamado por cada variação interna.
+Falha escondida por repetição automática conta como causa a
+investigar no sinal interno, mesmo com a tela ainda respondendo.

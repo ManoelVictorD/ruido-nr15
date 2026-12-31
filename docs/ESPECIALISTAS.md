@@ -163,3 +163,15 @@ prova, não como pendência de software.
 
 
 - Operação e incidente (ESP-20): procedimento em `docs/RUNBOOK.md`, com sintomas, diagnóstico, mitigação, rollback e taxa de queima do orçamento de erro.
+
+## Dose de ruído e relatório NR-15, A200 em 31/12/2026
+
+HEAD base d8abc5dfb09f4f7ac5ab9174592581b0dd3a4273. Dois riscos mandam aqui: broker MQTT aberto na rede e dado de exposição de trabalhador tratado sem instrução da empresa.
+
+1. ESP-08 N/A: painel web e firmware, docs/DESKTOP.md é molde e não há janela desktop própria.
+2. ESP-09 PASSA: firmware só com cliente TLS, erro de compilação sem TLS com segredo real, painel recusando broker fora do loopback sem mqtts e credencial em claro; inventário em docs/COMUNICACAO-SEGURA-ESP09.md, ETSI EN 303 645 cláusula 5.5.
+3. ESP-10 PASSA: sintoma no painel sem estado ou sem relatório; causa interna em telemetria, dose acumulada e eventos do servidor, em docs/SLO.md.
+4. ESP-11 N/A: token único do painel e usuário do broker não são cadastro de pessoa nem recuperação de acesso.
+5. ESP-12 PASSA: padrão em docs/CODIFICACAO-SEGURA.md para painel, simulador e firmware, com lint do painel reprovando violação.
+6. ESP-13 PASSA: empresa controladora, operador só sob instrução registrada para dose, NEN e relatório, em docs/INSTRUCOES-CONTROLADOR.md, LGPD artigo 39.
+7. ESP-14 PASSA: MC/DC de validateBrokerUrl em panel/server/a200-especialistas.test.mjs, protocolo, credencial e loopback decidindo a aceitação do broker.
