@@ -97,6 +97,7 @@ export function createServer({
     try {
       return new URL(`http://${value}`).hostname.toLowerCase();
     } catch {
+      // Host ilegivel nao entra na allowlist: nulo reprova no hook.
       return null;
     }
   };
@@ -730,7 +731,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(`ruido-nr15: ${brokerError}`);
       process.exit(2);
     }
-    const mqtt = await import("mqtt").catch(() => null);
+    const mqtt = await import("mqtt").catch(() => { /* Pacote mqtt ausente: painel segue em demonstracao, sem fingir leitura do sensor. */ return null; });
     if (mqtt) {
       const options = {};
       if (MQTT_USER) options.username = MQTT_USER;

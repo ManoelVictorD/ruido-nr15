@@ -175,3 +175,29 @@ HEAD base d8abc5dfb09f4f7ac5ab9174592581b0dd3a4273. Dois riscos mandam aqui: bro
 5. ESP-12 PASSA: padrão em docs/CODIFICACAO-SEGURA.md para painel, simulador e firmware, com lint do painel reprovando violação.
 6. ESP-13 PASSA: empresa controladora, operador só sob instrução registrada para dose, NEN e relatório, em docs/INSTRUCOES-CONTROLADOR.md, LGPD artigo 39.
 7. ESP-14 PASSA: MC/DC de validateBrokerUrl em panel/server/a200-especialistas.test.mjs, protocolo, credencial e loopback decidindo a aceitação do broker.
+
+## ESP-15 a ESP-21 (2027-01-01)
+
+| Disciplina | Veredito |
+|---|---|
+| ESP-15 performance | N/A |
+| ESP-16 acessibilidade | PASSA |
+| ESP-17 código limpo | PASSA |
+| ESP-18 documentação e DX | PASSA |
+| ESP-19 release e supply chain | PASSA |
+| ESP-20 observabilidade | PASSA |
+| ESP-21 dados, ML e IA | N/A |
+
+ESP-15, N/A: painel de dose é número, gráfico e estado desenhados; varredura sem imagem de conteúdo, só ícones e baselines, nenhum srcset aplicável.
+
+ESP-16, PASSA conferida: título único descritivo da dose de ruído ocupacional; demonstração e MQTT são modos da mesma tela do painel, sem nome de trabalhador, empresa ou dose no título.
+
+ESP-17, PASSA aplicada: os dois unrouteAll da QA visual viraram aviso nomeado, pacote mqtt ausente declara a queda para demonstração sem fingir leitura, host ilegível declara a reprovação na allowlist, e o check-links declara o arquivo pulado; persistência e telemetria malformada já se justificavam.
+
+ESP-18, PASSA aplicada: .env.example novo completo do painel, HOST, PORT, PANEL_TOKEN e PANEL_ALLOWED_HOSTS, MQTT com CA, segredos ESP09 e do aparelho sem valor, e variáveis de QA; .gitignore completado com variantes e exceção do exemplo.
+
+ESP-19, PASSA conferida: dependency review em pull request, fail-on-severity high, action pelo SHA completo 2031cfc080254a8a887f58cffee85186f0e49e48.
+
+ESP-20, PASSA aplicada: SLO com chamado próprio da dose acumulada, medição falhando com ação concreta e relatório NR-15 em risco juntos; evento malformado ignorado fica em registro.
+
+ESP-21, N/A: dose e NEN são cálculo normativo da NR-15 e da NHO-01 sobre leitura do microfone, com cenário de demonstração determinístico; sem treino, inferência, embedding ou biblioteca de modelo na busca.

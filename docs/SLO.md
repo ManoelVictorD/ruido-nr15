@@ -18,3 +18,13 @@ bem definida; detalhe interno sem sintoma vai para painel e
 registro de investigação, sem chamado por cada variação interna.
 Falha escondida por repetição automática conta como causa a
 investigar no sinal interno, mesmo com a tela ainda respondendo.
+
+## Quando chamar uma pessoa (ESP-20, 2027-01-01)
+
+Dose de ruído errada vira passivo trabalhista, mas chamado por cada
+pico ensina a silenciar o buzzer. Chama-se uma pessoa quando o painel
+deixa de medir ou subestima a dose acumulada, quando existe ação
+concreta na hora (trocar o microfone, reverter o painel, conferir a
+calibração) e quando o dano aparece no relatório NR-15 que alguém vai
+assinar. Evento malformado ignorado, MQTT ausente em demonstração e
+telemetria atrasada vão para registro e painel.

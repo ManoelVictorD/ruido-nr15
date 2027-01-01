@@ -137,6 +137,9 @@ def ids_renderizados(raiz: Path, cache: dict) -> set:
                         encoding="utf-8", errors="ignore"
                     )
                 except OSError:
+                    # Arquivo ilegivel pulado de proposito: a varredura
+                    # de ids segue nos demais, sem esconder link quebrado
+                    # em arquivo legivel.
                     continue
                 achados |= {a.lower() for a in RE_ID.findall(texto)}
                 achados |= {
